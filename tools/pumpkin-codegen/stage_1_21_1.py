@@ -1,0 +1,82 @@
+"""Prepare verified Minecraft 1.21.1 inputs without replacing the active assets."""
+
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+import zipfile
+
+VERSION = "1.21.1"
+URL = "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar"
+SHA256 = "e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb"
+SIZE = 51627615
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def acquire(cache, local):
+    jar = cache / f"{SHA256}.jar"
+    if local is None and jar.is_file():
+        with jar.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() == SHA256:
+                return jar
+    with tempfile.TemporaryDirectory(dir=cache) as temp:
+        candidate = Path(temp) / "server.jar"
+        with local.open("rb") if local else urllib.request.urlopen(URL, timeout=60) as src:
+            data = src.read(SIZE + 1)
+        if len(data) != SIZE or hashlib.sha256(data).hexdigest() != SHA256:
+            raise ValueError(f"Expected Mojang's Minecraft {VERSION} server bundler")
+        candidate.write_bytes(data)
+        candidate.replace(jar)
+    return jar
+
+
+def stage(jar, output):
+    # Only the verified jar is cached. Never merge data from two extractions.
+    with zipfile.ZipFile(jar) as bundler:
+        inner = bundler.read(f"META-INF/versions/{VERSION}/server-{VERSION}.jar")
+    with zipfile.ZipFile(io.BytesIO(inner)) as server:
+        version = json.loads(server.read("version.json"))
+        files = (name for name in server.namelist() if name.startswith("data/"))
+        server.extractall(output / "datapack", files)
+    packs = version.pop("pack_version")
+    version["series"] = version.pop("series_id")
+    for kind in ("data", "resource"):
+        version[f"{kind}_pack_major"] = packs[kind]
+        version[f"{kind}_pack_minor"] = 0
+    (output / "game_version.json").write_text(
+        json.dumps(version, sort_keys=True), encoding="utf-8"
+    )
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        subprocess.run(
+            ["java", "-DbundlerMainClass=net.minecraft.data.Main", "-jar", jar, "--reports"],
+            cwd=work, check=True,
+        )
+        shutil.move(Path(work) / "generated/reports", output / "reports")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="New directory for the staged assets")
+    parser.add_argument("--server-jar", type=Path, help="Local Mojang bundler for offline use")
+    args = parser.parse_args()
+    output = args.output.absolute()
+    if output.exists() or output.is_symlink():
+        parser.error("Choose a new output directory to avoid mixing existing assets")
+    cache = ROOT / "target" / "vanilla" / VERSION
+    cache.mkdir(parents=True, exist_ok=True)
+    jar = acquire(cache, args.server_jar)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        staged = Path(temp) / "assets"
+        staged.mkdir()
+        stage(jar, staged)
+        staged.rename(output)
+
+
+if __name__ == "__main__":
+    main()
