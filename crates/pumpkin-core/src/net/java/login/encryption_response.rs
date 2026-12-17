@@ -210,14 +210,7 @@ impl PendingConnection {
         }
 
         let props = profile.properties.load();
-        let packet = CLoginSuccess::new(
-            &profile.id,
-            &profile.name,
-            &props,
-            false,
-            uuid::Uuid::new_v4(),
-            0,
-        );
+        let packet = login_success(profile, &props, 0);
         self.send_packet_now(&packet).await;
         self.login_success_sent = true;
         // Clients before 1.20.2 have no configuration state and enter play right away.
@@ -289,5 +282,61 @@ impl PendingConnection {
                 .textures,
         );
         Ok(profile)
+    }
+}
+
+/// Builds the packet that ends the login phase.
+fn login_success<'a>(
+    profile: &'a GameProfile,
+    properties: &'a [pumpkin_protocol::Property],
+    options: u8,
+) -> CLoginSuccess<'a> {
+    CLoginSuccess::new(
+        &profile.id,
+        &profile.name,
+        properties,
+        // Vanilla 1.21.1 always sends `strictErrorHandling = true`.
+        true,
+        uuid::Uuid::new_v4(),
+        options,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use arc_swap::ArcSwap;
+    use pumpkin_protocol::{ClientPacket, Property};
+    use std::sync::Arc;
+
+    /// Mojang's 1.21.1 encoding of the same profile; see the protocol crate's fixture README.
+    const VANILLA_SIGNED_PROFILE: &str = include_str!(
+        "../../../../../pumpkin-protocol/tests/fixtures/mc-1.21.1/login_game_profile_signed_property.hex"
+    );
+
+    #[test]
+    fn login_success_matches_vanilla_1_21_1_bytes() {
+        let profile = GameProfile {
+            id: uuid::Uuid::parse_str("069a79f4-44e9-4726-a5be-fca90e38aaf5").unwrap(),
+            name: "Notch".to_string(),
+            properties: ArcSwap::new(Arc::new(vec![Property {
+                name: "textures".into(),
+                value: "dGV4dHVyZXM=".into(),
+                signature: Some("c2lnbmF0dXJl".into()),
+            }])),
+            profile_actions: None,
+        };
+        let properties = profile.properties.load();
+        let mut bytes = Vec::new();
+        login_success(&profile, &properties, 0)
+            .write_packet(&JavaMinecraftVersion::V_1_21, &mut bytes)
+            .unwrap();
+        let expected: Vec<u8> = VANILLA_SIGNED_PROFILE
+            .trim()
+            .as_bytes()
+            .chunks(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        assert_eq!(bytes, expected);
     }
 }

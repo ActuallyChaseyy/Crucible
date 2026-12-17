@@ -247,7 +247,9 @@ pub struct StatusResponse {
     pub description: TextComponent,
     /// The icon displayed. (Optional)
     pub favicon: Option<String>,
-    /// Whether players are forced to use secure chat.
+    /// Whether players are forced to use secure chat. Vanilla reads this key as
+    /// `enforcesSecureChat`, not the camelCase form of the field name.
+    #[serde(rename = "enforcesSecureChat")]
     pub enforce_secure_chat: bool,
     /// Contact details for the server operator. (Optional)
     #[serde(skip_serializing_if = "Option::is_none")]
