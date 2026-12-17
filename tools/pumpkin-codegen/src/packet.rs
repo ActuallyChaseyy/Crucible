@@ -24,7 +24,7 @@ pub struct PhaseData {
 #[derive(Deserialize)]
 pub struct Packets(pub BTreeMap<String, PhaseData>);
 
-/// Compact dump used by `assets/packets.json` / `26_3_packets.json`.
+/// Compact dump format; `assets/packets.json` is the vanilla 1.21.1 `--reports` output.
 #[derive(Deserialize)]
 struct CompactPackets {
     #[serde(default)]
@@ -93,7 +93,7 @@ fn parse_packets(path: &str, content: &str) -> Packets {
 pub(crate) fn build() -> TokenStream {
     let path = "../../assets/packets.json";
     let content = fs::read_to_string(path).expect("Failed to read packets.json");
-    generate(JavaMinecraftVersion::V_26_4, parse_packets(path, &content))
+    generate(JavaMinecraftVersion::V_1_21, parse_packets(path, &content))
 }
 
 pub(crate) fn generate(version: JavaMinecraftVersion, packets: Packets) -> TokenStream {

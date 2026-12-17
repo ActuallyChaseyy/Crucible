@@ -1,1 +1,1 @@
-{"id":"26.4","name":"26.4","world_version":5136,"series":"main","protocol_version":778,"stable":true,"data_pack_major":129,"data_pack_minor":0,"resource_pack_major":104,"resource_pack_minor":0}
+{"build_time": "2024-08-08T12:21:55+00:00", "data_pack_major": 48, "data_pack_minor": 0, "id": "1.21.1", "java_component": "java-runtime-delta", "java_version": 21, "name": "1.21.1", "protocol_version": 767, "resource_pack_major": 34, "resource_pack_minor": 0, "series": "main", "stable": true, "use_editor": false, "world_version": 3955}

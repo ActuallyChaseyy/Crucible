@@ -64,7 +64,7 @@ pub enum JavaMinecraftVersion {
     V_1_20_3,
     /// 1.20.5: Armored Paws.
     V_1_20_5,
-    /// 1.21: Tricky Trials.
+    /// 1.21 and 1.21.1: Tricky Trials. Both releases share protocol 767; Crucible targets 1.21.1.
     V_1_21,
     V_1_21_2,
     V_1_21_4,
@@ -276,7 +276,7 @@ impl std::fmt::Display for JavaMinecraftVersion {
             Self::V_1_20_2 => write!(f, "1.20.2"),
             Self::V_1_20_3 => write!(f, "1.20.3"),
             Self::V_1_20_5 => write!(f, "1.20.5"),
-            Self::V_1_21 => write!(f, "1.21"),
+            Self::V_1_21 => write!(f, "1.21.1"),
             Self::V_1_21_2 => write!(f, "1.21.2"),
             Self::V_1_21_4 => write!(f, "1.21.4"),
             Self::V_1_21_5 => write!(f, "1.21.5"),
