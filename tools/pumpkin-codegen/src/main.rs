@@ -325,10 +325,19 @@ fn generate_staged(dir: &Path) {
             "Missing packet phase: {phase}"
         );
     }
+    let recipes = serde_json::from_slice(
+        &fs::read(dir.join("brewing.json")).expect("Missing brewing recipes"),
+    )
+    .expect("Invalid brewing recipes");
     let output = dir.join("generated");
     fs::create_dir_all(&output).expect("Cannot create staging output");
     for (file, tokens) in [
         ("game_version.rs", game_version::generate(metadata)),
+        (
+            "registry.rs",
+            registry::staged(&dir.join("synced_registries.json")),
+        ),
+        ("potion_brewing.rs", potion_brewing::generate(recipes)),
         (
             "packet.rs",
             packet::generate(version::JavaMinecraftVersion::V_1_21, packets),

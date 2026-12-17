@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,7 +16,7 @@ VERSION = "1.21.1"
 URL = "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar"
 SHA256 = "e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb"
 SIZE = 51627615
-ROOT = Path(__file__).resolve().parents[2]
+CACHE = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "Crucible" / "vanilla"
 
 
 def acquire(cache, local):
@@ -51,12 +52,19 @@ def stage(jar, output):
     (output / "game_version.json").write_text(
         json.dumps(version, sort_keys=True), encoding="utf-8"
     )
-    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+    with tempfile.TemporaryDirectory() as work:
         subprocess.run(
             ["java", "-DbundlerMainClass=net.minecraft.data.Main", "-jar", jar, "--reports"],
             cwd=work, check=True,
         )
         shutil.move(Path(work) / "generated/reports", output / "reports")
+        server = Path(work) / "versions" / VERSION / f"server-{VERSION}.jar"
+        libraries = sorted((Path(work) / "libraries").rglob("*.jar"))
+        classpath = os.pathsep.join(map(str, [server, *libraries]))
+        subprocess.run(
+            ["java", "-cp", classpath, Path(__file__).with_name("Extract1211.java"), output],
+            cwd=work, check=True,
+        )
 
 
 def main():
@@ -67,7 +75,7 @@ def main():
     output = args.output.absolute()
     if output.exists() or output.is_symlink():
         parser.error("Choose a new output directory to avoid mixing existing assets")
-    cache = ROOT / "target" / "vanilla" / VERSION
+    cache = CACHE / VERSION
     cache.mkdir(parents=True, exist_ok=True)
     jar = acquire(cache, args.server_jar)
     output.parent.mkdir(parents=True, exist_ok=True)

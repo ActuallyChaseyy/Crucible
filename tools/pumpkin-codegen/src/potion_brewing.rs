@@ -55,7 +55,7 @@ pub fn build() -> TokenStream {
         .collect();
     entries.sort_by_key(|e| e.path());
 
-    let mut brewing_tokens = Vec::new();
+    let mut recipes = Vec::new();
     for entry in entries {
         let content = fs::read_to_string(entry.path()).expect("Failed to read brewing recipe");
         let recipe: DataDrivenBrewingRecipe = serde_json::from_str(&content).unwrap_or_else(|e| {
@@ -65,54 +65,43 @@ pub fn build() -> TokenStream {
             )
         });
 
-        let from_item = format_ident!(
-            "{}",
-            recipe
-                .input
-                .item
-                .strip_prefix("minecraft:")
-                .unwrap_or(&recipe.input.item)
-                .to_uppercase()
-        );
-        let from_potion = format_ident!(
-            "{}",
-            recipe
-                .input
-                .potion_contents
-                .potions
-                .strip_prefix("minecraft:")
-                .unwrap_or(&recipe.input.potion_contents.potions)
-                .to_uppercase()
-        );
-        let ingredient = format_ident!(
-            "{}",
-            recipe
-                .reagent
-                .item
-                .strip_prefix("minecraft:")
-                .unwrap_or(&recipe.reagent.item)
-                .to_uppercase()
-        );
-        let to_item = format_ident!(
-            "{}",
-            recipe
-                .output
-                .id
-                .strip_prefix("minecraft:")
-                .unwrap_or(&recipe.output.id)
-                .to_uppercase()
-        );
-        let to_potion = format_ident!(
-            "{}",
-            recipe
-                .output
-                .components
-                .potion_contents
-                .potion
-                .strip_prefix("minecraft:")
-                .unwrap_or(&recipe.output.components.potion_contents.potion)
-                .to_uppercase()
-        );
+        recipes.push(Recipe {
+            from_item: recipe.input.item,
+            from_potion: recipe.input.potion_contents.potions,
+            ingredient: recipe.reagent.item,
+            to_item: recipe.output.id,
+            to_potion: recipe.output.components.potion_contents.potion,
+        });
+    }
+    generate(recipes)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Recipe {
+    from_item: String,
+    from_potion: String,
+    ingredient: String,
+    to_item: String,
+    to_potion: String,
+}
+
+pub(crate) fn generate(recipes: Vec<Recipe>) -> TokenStream {
+    let mut brewing_tokens = Vec::new();
+    for recipe in recipes {
+        let ident = |name: &str| {
+            format_ident!(
+                "{}",
+                name.strip_prefix("minecraft:")
+                    .unwrap_or(name)
+                    .to_uppercase()
+            )
+        };
+        let from_item = ident(&recipe.from_item);
+        let from_potion = ident(&recipe.from_potion);
+        let ingredient = ident(&recipe.ingredient);
+        let to_item = ident(&recipe.to_item);
+        let to_potion = ident(&recipe.to_potion);
 
         brewing_tokens.push(quote! {
             BrewingRecipe {
