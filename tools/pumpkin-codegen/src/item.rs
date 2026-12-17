@@ -13,6 +13,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     fs,
     io::Cursor,
+    path::Path,
 };
 use syn::{Ident, LitBool, LitByteStr, LitFloat, LitInt, LitStr};
 
@@ -52,7 +53,7 @@ pub struct ItemComponents {
     pub max_damage: Option<u16>,
     /// Attribute modifiers applied when the item is held or worn, if any.
     #[serde(rename = "minecraft:attribute_modifiers")]
-    pub attribute_modifiers: Option<Vec<Modifier>>,
+    pub attribute_modifiers: Option<AttributeModifiersComponent>,
     /// Tool component containing mining rules, if this item is a tool.
     #[serde(rename = "minecraft:tool")]
     pub tool: Option<ToolComponent>,
@@ -119,7 +120,7 @@ pub struct ItemComponents {
     #[serde(rename = "minecraft:enchantment_glint_override")]
     pub enchantment_glint_override: Option<bool>,
     #[serde(rename = "minecraft:enchantments")]
-    pub enchantments: Option<BTreeMap<String, i32>>,
+    pub enchantments: Option<EnchantmentsComponent>,
     #[serde(rename = "minecraft:entity_data")]
     pub entity_data: Option<EntityDataComponent>,
     #[serde(rename = "minecraft:fireworks")]
@@ -171,7 +172,7 @@ pub struct ItemComponents {
     #[serde(rename = "minecraft:sign_text_front")]
     pub sign_text_front: Option<SignTextComponent>,
     #[serde(rename = "minecraft:stored_enchantments")]
-    pub stored_enchantments: Option<BTreeMap<String, i32>>,
+    pub stored_enchantments: Option<EnchantmentsComponent>,
     #[serde(rename = "minecraft:suspicious_stew_effects")]
     pub suspicious_stew_effects: Option<Vec<serde_json::Value>>,
     #[serde(
@@ -194,6 +195,27 @@ pub struct ItemComponents {
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct EmptyObject {}
+
+/// Attribute modifiers changed from a bare list to an object with a
+/// `modifiers` member in the 1.21.1 report format. Accept both report shapes
+/// so staged 1.21.1 data and the active asset format use the same generator.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum AttributeModifiersComponent {
+    List(Vec<Modifier>),
+    Wrapped { modifiers: Vec<Modifier> },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum EnchantmentsComponent {
+    Levels(BTreeMap<String, i32>),
+    Wrapped {
+        levels: BTreeMap<String, i32>,
+        #[serde(default)]
+        show_in_tooltip: Option<bool>,
+    },
+}
 
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -411,6 +433,10 @@ impl ToTokens for ItemComponents {
         }
 
         if let Some(modifiers) = &self.attribute_modifiers {
+            let modifiers = match modifiers {
+                AttributeModifiersComponent::List(modifiers) => modifiers,
+                AttributeModifiersComponent::Wrapped { modifiers } => modifiers,
+            };
             let modifier_code = modifiers.iter().map(|modifier| {
                 let r#type = format_ident!(
                     "{}",
@@ -927,6 +953,10 @@ impl ToTokens for ItemComponents {
             });
         }
         if let Some(enchantments) = &self.enchantments {
+            let enchantments = match enchantments {
+                EnchantmentsComponent::Levels(levels) => levels,
+                EnchantmentsComponent::Wrapped { levels, .. } => levels,
+            };
             let entries: Vec<TokenStream> = enchantments
                 .iter()
                 .map(|(name, level)| {
@@ -1222,6 +1252,10 @@ impl ToTokens for ItemComponents {
             tokens.extend(quote! { (SignTextFront, &#sign_tokens), });
         }
         if let Some(stored_enchantments) = &self.stored_enchantments {
+            let stored_enchantments = match stored_enchantments {
+                EnchantmentsComponent::Levels(levels) => levels,
+                EnchantmentsComponent::Wrapped { levels, .. } => levels,
+            };
             let entries: Vec<TokenStream> = stored_enchantments
                 .iter()
                 .map(|(name, level)| {
@@ -1967,12 +2001,21 @@ pub struct BedrockItem {
 
 /// Reads `items.json` and generates the complete item registry `TokenStream`.
 pub fn build() -> TokenStream {
+    build_from_path(Path::new("../../assets/items.json"))
+}
+
+/// Reads a staged item report and generates the complete item registry.
+pub fn build_staged(dir: &Path) -> TokenStream {
+    build_from_path(&dir.join("items.json"))
+}
+
+fn build_from_path(items_path: &Path) -> TokenStream {
     let blocks_assets: BlockAssets =
         serde_json::from_str(&fs::read_to_string("../../assets/blocks.json").unwrap())
             .expect("Failed to parse blocks.json");
 
     let items: BTreeMap<String, Item> =
-        serde_json::from_str(&fs::read_to_string("../../assets/items.json").unwrap())
+        serde_json::from_str(&fs::read_to_string(items_path).unwrap())
             .expect("Failed to parse items.json");
 
     let be_item_components: BTreeMap<String, Option<NbtCompound>> = {

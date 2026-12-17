@@ -309,6 +309,10 @@ fn generated_source(tokens: TokenStream) -> String {
 }
 
 fn generate_staged(dir: &Path) {
+    // Resolve before changing directory: item/block generators read `../../assets`.
+    let dir = &fs::canonicalize(dir).expect("Staging directory must exist");
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    std::env::set_current_dir(manifest_dir).expect("Failed to set current dir to manifest dir");
     let metadata = game_version::read(&dir.join("game_version.json"));
     assert_eq!(metadata.id, "1.21.1");
     assert_eq!(
@@ -344,6 +348,9 @@ fn generate_staged(dir: &Path) {
             "packet.rs",
             packet::generate(version::JavaMinecraftVersion::V_1_21, packets),
         ),
+        ("item.rs", item::build_staged(dir)),
+        ("block.rs", block::build_staged(dir)),
+        ("entity_type.rs", entity_type::build_staged(dir)),
     ] {
         fs::write(output.join(file), generated_source(tokens)).expect("Cannot write staged source");
     }

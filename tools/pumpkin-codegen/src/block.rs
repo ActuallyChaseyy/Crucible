@@ -9,6 +9,7 @@ use std::{
     fs,
     io::{Cursor, Read, Seek, SeekFrom},
     panic,
+    path::Path,
 };
 use syn::{Ident, LitInt, LitStr};
 
@@ -1113,21 +1114,52 @@ enum BlockShapeOffsetType {
     Xyz,
 }
 
+/// Network ID stored for every state of a staged build, whose Bedrock mappings do not exist.
+///
+/// Bedrock tables are keyed by the active version's state IDs, so reusing them for another
+/// Java version would silently return unrelated blocks. `u32::MAX` is never a real network ID.
+const UNMAPPED_BEDROCK_ID: u32 = u32::MAX;
+
 /// Reads all block assets and generates the complete block registry `TokenStream`.
 pub fn build() -> TokenStream {
-    let be_blocks_data = fs::read("../../assets/bedrock/block_states.nbt").unwrap();
-    let mut be_blocks_cursor = Cursor::new(be_blocks_data);
-    let be_blocks = get_be_data_from_nbt(&mut be_blocks_cursor);
+    generate(None)
+}
 
-    let geyser_blocks_data = fs::read("../../assets/bedrock/blocks.nbt").unwrap();
-    let geyser_nbt_compound =
-        pumpkin_nbt::nbt_compress::read_gzip_compound_tag(Cursor::new(geyser_blocks_data)).unwrap();
-    let bedrock_mappings_list = geyser_nbt_compound
-        .get_list("bedrock_mappings")
-        .expect("Missing bedrock_mappings list in Geyser blocks.nbt");
+/// Generates the block registry for a staged Minecraft version from `blocks.json` and
+/// `properties.json` in `dir`, which `stage_1_21_1.py` writes.
+///
+/// Bedrock mappings are only available for the active version: every state maps to
+/// [`UNMAPPED_BEDROCK_ID`] here.
+pub fn build_staged(dir: &Path) -> TokenStream {
+    generate(Some(dir))
+}
 
+fn generate(staged: Option<&Path>) -> TokenStream {
+    let (be_blocks, geyser_nbt_compound) = if staged.is_none() {
+        let be_blocks_data = fs::read("../../assets/bedrock/block_states.nbt").unwrap();
+        let mut be_blocks_cursor = Cursor::new(be_blocks_data);
+        let be_blocks = get_be_data_from_nbt(&mut be_blocks_cursor);
+
+        let geyser_blocks_data = fs::read("../../assets/bedrock/blocks.nbt").unwrap();
+        let geyser_nbt_compound =
+            pumpkin_nbt::nbt_compress::read_gzip_compound_tag(Cursor::new(geyser_blocks_data))
+                .unwrap();
+        (be_blocks, Some(geyser_nbt_compound))
+    } else {
+        (BTreeMap::new(), None)
+    };
+    let bedrock_mappings_list = geyser_nbt_compound.as_ref().map(|compound| {
+        compound
+            .get_list("bedrock_mappings")
+            .expect("Missing bedrock_mappings list in Geyser blocks.nbt")
+    });
+
+    let blocks_path = staged.map_or_else(
+        || Path::new("../../assets/blocks.json").to_path_buf(),
+        |dir| dir.join("blocks.json"),
+    );
     let blocks_assets: BlockAssets =
-        serde_json::from_str(&fs::read_to_string("../../assets/blocks.json").unwrap())
+        serde_json::from_str(&fs::read_to_string(blocks_path).unwrap())
             .expect("Failed to parse blocks.json");
 
     let shape_offset_arms = blocks_assets
@@ -1153,8 +1185,12 @@ pub fn build() -> TokenStream {
         })
         .collect::<Vec<_>>();
 
+    let properties_path = staged.map_or_else(
+        || Path::new("../../assets/properties.json").to_path_buf(),
+        |dir| dir.join("properties.json"),
+    );
     let generated_properties: Vec<GeneratedProperty> =
-        serde_json::from_str(&fs::read_to_string("../../assets/properties.json").unwrap())
+        serde_json::from_str(&fs::read_to_string(properties_path).unwrap())
             .expect("Failed to parse properties.json");
 
     let generated_prop_map: BTreeMap<i32, &GeneratedProperty> = generated_properties
@@ -1368,11 +1404,15 @@ pub fn build() -> TokenStream {
     let mut block_from_item_id_arms = Vec::new();
     let mut block_state_to_bedrock = Vec::new();
     // Unmapped Java states fall back to Bedrock air.
-    let air_be_network_id = *be_blocks
-        .get("air")
-        .and_then(|variants| variants.first())
-        .map(|(id, _)| id)
-        .expect("block_states.nbt is missing minecraft:air");
+    let air_be_network_id = if staged.is_some() {
+        UNMAPPED_BEDROCK_ID
+    } else {
+        *be_blocks
+            .get("air")
+            .and_then(|variants| variants.first())
+            .map(|(id, _)| id)
+            .expect("block_states.nbt is missing minecraft:air")
+    };
     let mut spawn_floor_predicate_arms = Vec::new();
     let mut suffocation_predicate_arms = Vec::new();
 
@@ -1547,7 +1587,9 @@ pub fn build() -> TokenStream {
 
             let mut matched_be_id = air_be_network_id;
 
-            if let Some(geyser_entry) = bedrock_mappings_list.get(state.id.0 as usize) {
+            if let Some(geyser_entry) =
+                bedrock_mappings_list.and_then(|list| list.get(state.id.0 as usize))
+            {
                 let (bedrock_name, bedrock_props) = parse_geyser_entry(geyser_entry, &block.name);
 
                 if let Some(be_variants) = be_blocks.get(&bedrock_name) {
@@ -2283,4 +2325,28 @@ fn parse_geyser_entry(
     }
 
     (bedrock_identifier, properties)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    /// Renders the staged block module from `CRUCIBLE_STAGED_DIR` into `<dir>/generated/block.rs`.
+    ///
+    /// Run with `CRUCIBLE_STAGED_DIR=<dir> cargo test -p pumpkin-codegen -- --ignored staged_block`
+    /// after `stage_1_21_1.py` has written `blocks.json` and `properties.json`.
+    #[test]
+    #[ignore = "needs a staged directory"]
+    fn staged_block_module_is_written() {
+        let dir = PathBuf::from(
+            std::env::var_os("CRUCIBLE_STAGED_DIR")
+                .expect("CRUCIBLE_STAGED_DIR must name a staged directory"),
+        );
+        let dir = std::fs::canonicalize(dir).expect("staged directory must exist");
+        let tokens = super::build_staged(Path::new(&dir));
+        let output = dir.join("generated");
+        std::fs::create_dir_all(&output).expect("cannot create output");
+        std::fs::write(output.join("block.rs"), crate::generated_source(tokens))
+            .expect("cannot write block.rs");
+    }
 }

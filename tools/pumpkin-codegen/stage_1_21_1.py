@@ -12,6 +12,7 @@ import tempfile
 import urllib.request
 import zipfile
 
+from block_report import stage_blocks
 from item_report import adapt_item_report_files
 
 VERSION = "1.21.1"
@@ -38,7 +39,7 @@ def acquire(cache, local):
     return jar
 
 
-def stage(jar, output):
+def stage(jar, output, cache):
     # Only the verified jar is cached. Never merge data from two extractions.
     with zipfile.ZipFile(jar) as bundler:
         inner = bundler.read(f"META-INF/versions/{VERSION}/server-{VERSION}.jar")
@@ -60,12 +61,25 @@ def stage(jar, output):
             cwd=work, check=True,
         )
         shutil.move(Path(work) / "generated/reports", output / "reports")
-        adapt_item_report_files(output / "reports", output / "items.json")
         server = Path(work) / "versions" / VERSION / f"server-{VERSION}.jar"
         libraries = sorted((Path(work) / "libraries").rglob("*.jar"))
         classpath = os.pathsep.join(map(str, [server, *libraries]))
         subprocess.run(
+            ["java", "-cp", classpath, Path(__file__).with_name("Item1211.java"), output],
+            cwd=work, check=True,
+        )
+        adapt_item_report_files(
+            output / "reports",
+            output / "items.json",
+            runtime_path=output / "item_runtime.json",
+        )
+        subprocess.run(
             ["java", "-cp", classpath, Path(__file__).with_name("Extract1211.java"), output],
+            cwd=work, check=True,
+        )
+        stage_blocks(classpath, Path(work), output, cache)
+        subprocess.run(
+            ["java", "-cp", classpath, Path(__file__).with_name("Entity1211.java"), output],
             cwd=work, check=True,
         )
 
@@ -85,7 +99,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staged = Path(temp) / "assets"
         staged.mkdir()
-        stage(jar, staged)
+        stage(jar, staged, cache)
         staged.rename(output)
 
 

@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fs};
+use std::{collections::BTreeMap, fs, path::Path};
 
 use heck::ToPascalCase;
 use proc_macro2::TokenStream;
@@ -84,6 +84,34 @@ pub struct EntityType {
     pub boat: Option<BoatSeats>,
 }
 
+/// Loads the entity runtime-property table produced by the extractor.
+pub fn load_entities(path: &str) -> BTreeMap<String, EntityType> {
+    serde_json::from_str(
+        &fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("failed to read entity data from {path}: {error}")),
+    )
+    .unwrap_or_else(|error| panic!("failed to parse entity data from {path}: {error}"))
+}
+
+/// Checks the invariants required by the vanilla entity registry generator.
+///
+/// Registry IDs are assigned by insertion order in vanilla. Keeping this
+/// check next to the entity generator prevents a newer extracted table from
+/// silently shifting IDs when it is used with a pinned report.
+pub fn validate_entity_ids(entities: &BTreeMap<String, EntityType>) {
+    let mut ids = entities
+        .values()
+        .map(|entity| entity.id)
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    let expected =
+        (0..u16::try_from(ids.len()).expect("too many entity types")).collect::<Vec<_>>();
+    assert_eq!(
+        ids, expected,
+        "entity IDs must be unique and contiguous from zero"
+    );
+}
+
 #[derive(Deserialize)]
 pub struct BoatSeats {
     ride_height: f64,
@@ -135,6 +163,75 @@ fn attachments_tokens(passengers: &[[f64; 3]], vehicle: [f64; 3]) -> TokenStream
             passenger: &[#(#passengers),*],
             vehicle: [#x, #y, #z],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asset_path() -> String {
+        format!("{}/../../assets/entities.json", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    #[test]
+    fn entity_ids_are_contiguous_and_deterministic() {
+        let entities = load_entities(&asset_path());
+        validate_entity_ids(&entities);
+
+        let first = build().to_string();
+        let second = build().to_string();
+        assert_eq!(first, second);
+    }
+
+    fn staged_dir(name: &str, entities: &str, registry: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("crucible-entity-{name}-{}", std::process::id()));
+        fs::create_dir_all(dir.join("reports")).unwrap();
+        fs::write(dir.join("entity_runtime.json"), entities).unwrap();
+        fs::write(dir.join("reports/registries.json"), registry).unwrap();
+        dir
+    }
+
+    const ENTITY: &str = r#"{"id":1,"saveable":true,"summonable":true,"fire_immune":false,
+        "can_spawn_far_from_player":false,"category":"MONSTER","dimension":[0.6,1.95],
+        "eye_height":1.74,"client_tracking_range":8,"update_interval":3,"track_deltas":true}"#;
+
+    /// Set `CRUCIBLE_STAGED_DIR` to a staged 1.21.1 directory to smoke-test real extractor output.
+    #[test]
+    fn staged_extractor_output_generates() {
+        let Some(dir) = std::env::var_os("CRUCIBLE_STAGED_DIR") else {
+            return;
+        };
+        let tokens = build_staged(Path::new(&dir));
+        assert_eq!(
+            tokens.to_string().matches("resource_name : \"").count(),
+            130
+        );
+        let output = Path::new(&dir).join("generated");
+        fs::create_dir_all(&output).unwrap();
+        fs::write(
+            output.join("entity_type.rs"),
+            crate::generated_source(tokens),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn staged_entities_must_match_the_vanilla_registry() {
+        let entities = format!(r#"{{"zombie":{ENTITY}}}"#);
+        let ok = r#"{"minecraft:entity_type":{"entries":{"minecraft:zombie":{"protocol_id":1}}}}"#;
+        let dir = staged_dir("ok", &entities, ok);
+        let source = build_staged(&dir).to_string();
+        assert!(source.contains("1u16 => Some (& Self :: ZOMBIE)"));
+
+        let shifted = ok.replace(r#""protocol_id":1"#, r#""protocol_id":2"#);
+        let dir = staged_dir("shifted", &entities, &shifted);
+        assert!(std::panic::catch_unwind(|| build_staged(&dir)).is_err());
+
+        let extra = r#"{"minecraft:entity_type":{"entries":{"minecraft:zombie":{"protocol_id":1},"minecraft:pig":{"protocol_id":0}}}}"#;
+        let dir = staged_dir("missing", &entities, extra);
+        assert!(std::panic::catch_unwind(|| build_staged(&dir)).is_err());
     }
 }
 
@@ -442,9 +539,8 @@ fn optional_sound(name: Option<&String>) -> TokenStream {
 /// Generates the `TokenStream` for the `EntityType` struct, `MobCategory`, `SpawnRestriction`,
 /// and the `from_raw`/`from_name` lookup methods.
 pub fn build() -> TokenStream {
-    let json: BTreeMap<String, EntityType> =
-        serde_json::from_str(&fs::read_to_string("../../assets/entities.json").unwrap())
-            .expect("Failed to parse entities.json");
+    let json = load_entities("../../assets/entities.json");
+    validate_entity_ids(&json);
 
     let [x, y, z] = json["warden"]
         .warden_chest_attachment
@@ -455,8 +551,7 @@ pub fn build() -> TokenStream {
     let mut all_variants = TokenStream::new();
 
     for (name, entity) in &json {
-        let id = entity.id as u8;
-        let id_lit = LitInt::new(&id.to_string(), proc_macro2::Span::call_site());
+        let id_lit = LitInt::new(&entity.id.to_string(), proc_macro2::Span::call_site());
         let upper_name = format_ident!("{}", name.to_uppercase());
 
         let entity_tokens = NamedEntityType(name, entity).to_token_stream();
@@ -788,6 +883,181 @@ pub fn build() -> TokenStream {
 
             fn from_str(name: &str) -> Option<&'static Self> {
                 EntityType::from_name(name)
+            }
+        }
+    }
+}
+
+/// A runtime entity-type property as extracted from the 1.21.1 server by `Entity1211.java`.
+///
+/// This is deliberately smaller than [`EntityType`]: sounds, attributes, attachments, poses and
+/// similar fields are not extracted yet, and are omitted rather than defaulted.
+#[derive(Deserialize)]
+struct StagedEntity {
+    id: u16,
+    saveable: bool,
+    summonable: bool,
+    fire_immune: bool,
+    can_spawn_far_from_player: bool,
+    category: MobCategory,
+    dimension: [f32; 2],
+    eye_height: f32,
+    client_tracking_range: u32,
+    update_interval: u32,
+    track_deltas: bool,
+}
+
+#[derive(Deserialize)]
+struct StagedRegistries {
+    #[serde(rename = "minecraft:entity_type")]
+    entity_type: StagedRegistry,
+}
+
+#[derive(Deserialize)]
+struct StagedRegistry {
+    entries: BTreeMap<String, StagedRegistryEntry>,
+}
+
+#[derive(Deserialize)]
+struct StagedRegistryEntry {
+    protocol_id: u16,
+}
+
+/// Generates the staged 1.21.1 entity table from `entity_runtime.json`, checking every name and
+/// protocol ID against Mojang's `reports/registries.json`.
+pub fn build_staged(dir: &Path) -> TokenStream {
+    let read = |path: std::path::PathBuf| {
+        fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()))
+    };
+    let entities: BTreeMap<String, StagedEntity> =
+        serde_json::from_str(&read(dir.join("entity_runtime.json")))
+            .expect("Invalid staged entity data");
+    let registry: StagedRegistries =
+        serde_json::from_str(&read(dir.join("reports/registries.json")))
+            .expect("Invalid vanilla registry report");
+    let expected = registry
+        .entity_type
+        .entries
+        .iter()
+        .map(|(name, entry)| (name.clone(), entry.protocol_id))
+        .collect::<BTreeMap<_, _>>();
+    let actual = entities
+        .iter()
+        .map(|(name, entity)| (format!("minecraft:{name}"), entity.id))
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(
+        actual, expected,
+        "staged entity data does not match the vanilla entity_type registry"
+    );
+
+    // Registry order is protocol-ID order, not name order.
+    let mut ordered = entities.iter().collect::<Vec<_>>();
+    ordered.sort_by_key(|(_, entity)| entity.id);
+
+    let mut consts = TokenStream::new();
+    let mut from_raw = TokenStream::new();
+    let mut from_name = TokenStream::new();
+    let mut all = TokenStream::new();
+    for (name, entity) in ordered {
+        let const_name = format_ident!("{}", name.to_uppercase());
+        let id = entity.id;
+        let category = match entity.category {
+            MobCategory::MONSTER => quote! { MobCategory::Monster },
+            MobCategory::CREATURE => quote! { MobCategory::Creature },
+            MobCategory::AMBIENT => quote! { MobCategory::Ambient },
+            MobCategory::AXOLOTLS => quote! { MobCategory::Axolotls },
+            MobCategory::UNDERGROUND_WATER_CREATURE => {
+                quote! { MobCategory::UndergroundWaterCreature }
+            }
+            MobCategory::WATER_CREATURE => quote! { MobCategory::WaterCreature },
+            MobCategory::WATER_AMBIENT => quote! { MobCategory::WaterAmbient },
+            MobCategory::MISC => quote! { MobCategory::Misc },
+        };
+        let [width, height] = entity.dimension;
+        let (eye_height, tracking, interval) = (
+            entity.eye_height,
+            entity.client_tracking_range,
+            entity.update_interval,
+        );
+        let (saveable, summonable, fire_immune, far, deltas) = (
+            entity.saveable,
+            entity.summonable,
+            entity.fire_immune,
+            entity.can_spawn_far_from_player,
+            entity.track_deltas,
+        );
+        consts.extend(quote! {
+            pub const #const_name: EntityType = EntityType {
+                id: #id,
+                resource_name: #name,
+                category: #category,
+                saveable: #saveable,
+                summonable: #summonable,
+                fire_immune: #fire_immune,
+                can_spawn_far_from_player: #far,
+                dimension: [#width, #height],
+                eye_height: #eye_height,
+                client_tracking_range: #tracking,
+                update_interval: #interval,
+                track_deltas: #deltas,
+            };
+        });
+        from_raw.extend(quote! { #id => Some(&Self::#const_name), });
+        from_name.extend(quote! { #name => Some(&Self::#const_name), });
+        all.extend(quote! { &Self::#const_name, });
+    }
+
+    quote! {
+        /// Vanilla 1.21.1 `MobCategory`.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum MobCategory {
+            Monster,
+            Creature,
+            Ambient,
+            Axolotls,
+            UndergroundWaterCreature,
+            WaterCreature,
+            WaterAmbient,
+            Misc,
+        }
+
+        /// Entity properties extracted from the vanilla 1.21.1 `EntityType` registry.
+        #[derive(Debug, Clone)]
+        pub struct EntityType {
+            pub id: u16,
+            pub resource_name: &'static str,
+            pub category: MobCategory,
+            pub saveable: bool,
+            pub summonable: bool,
+            pub fire_immune: bool,
+            pub can_spawn_far_from_player: bool,
+            /// `[width, height]` of the default bounding box.
+            pub dimension: [f32; 2],
+            pub eye_height: f32,
+            pub client_tracking_range: u32,
+            pub update_interval: u32,
+            pub track_deltas: bool,
+        }
+
+        impl EntityType {
+            #consts
+
+            pub const ALL: &'static [&'static Self] = &[#all];
+
+            pub const fn from_raw(id: u16) -> Option<&'static Self> {
+                match id {
+                    #from_raw
+                    _ => None,
+                }
+            }
+
+            pub fn from_name(name: &str) -> Option<&'static Self> {
+                let name = name.strip_prefix("minecraft:").unwrap_or(name);
+                match name {
+                    #from_name
+                    _ => None,
+                }
             }
         }
     }
