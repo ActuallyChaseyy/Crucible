@@ -108,8 +108,7 @@ impl PendingConnection {
             }
         };
 
-        let confirms_options = self.version.load() >= JavaMinecraftVersion::V_26_4;
-        if !confirms_options && let Err(error) = self.set_encryption(&stream_keys).await {
+        if let Err(error) = self.set_encryption(&stream_keys).await {
             self.kick(TextComponent::text(error.to_string())).await;
             return Some(PacketHandlerResult::Stop);
         }
@@ -137,28 +136,6 @@ impl PendingConnection {
             }
         }
 
-        if !confirms_options {
-            return self.finish_encrypted_login(server).await;
-        }
-        self.pending_stream_keys = Some(stream_keys);
-        self.send_packet_now(&CApplyOptions::new(FLAG_ENCRYPTION))
-            .await;
-        None
-    }
-
-    pub async fn handle_options_applied(
-        &mut self,
-        server: &Arc<Server>,
-    ) -> Option<PacketHandlerResult> {
-        let Some(stream_keys) = self.pending_stream_keys.take() else {
-            self.kick(TextComponent::text("Unexpected acknowledgement packet"))
-                .await;
-            return Some(PacketHandlerResult::Stop);
-        };
-        if let Err(error) = self.set_encryption(&stream_keys).await {
-            self.kick(TextComponent::text(error.to_string())).await;
-            return Some(PacketHandlerResult::Stop);
-        }
         self.finish_encrypted_login(server).await
     }
 
@@ -222,7 +199,6 @@ impl PendingConnection {
         }
 
         let version = self.version.load();
-        let mut options = 0;
         if let Some(compression) = self.requested_compression.take()
             && version >= JavaMinecraftVersion::V_1_8
         {
@@ -230,12 +206,7 @@ impl PendingConnection {
                 pumpkin_protocol::codec::var_int::VarInt(compression.threshold as i32),
             ))
             .await;
-            if version >= JavaMinecraftVersion::V_26_4 {
-                options |= FLAG_COMPRESSION;
-                self.requested_compression = Some(compression);
-            } else {
-                self.set_compression(&compression);
-            }
+            self.set_compression(&compression);
         }
 
         let props = profile.properties.load();
@@ -245,7 +216,7 @@ impl PendingConnection {
             &props,
             false,
             uuid::Uuid::new_v4(),
-            options,
+            0,
         );
         self.send_packet_now(&packet).await;
         self.login_success_sent = true;

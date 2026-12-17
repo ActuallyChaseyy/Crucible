@@ -696,20 +696,6 @@ impl pumpkin::plugin::context::HostContext for PluginHostState {
         Ok(context_res.register_permission(util_permission))
     }
 
-    fn register_java_versions(
-        &mut self,
-        context: Resource<WitContext>,
-        versions: Vec<pumpkin::plugin::player::JavaMinecraftVersion>,
-    ) -> wasmtime::Result<()> {
-        let context_res = self.get(&context)?;
-        let native_versions: Vec<pumpkin_util::version::JavaMinecraftVersion> = versions
-            .into_iter()
-            .map(crate::player::from_wasm_java_version)
-            .collect();
-        context_res.register_java_versions(native_versions);
-        Ok(())
-    }
-
     fn register_bedrock_versions(
         &mut self,
         context: Resource<WitContext>,

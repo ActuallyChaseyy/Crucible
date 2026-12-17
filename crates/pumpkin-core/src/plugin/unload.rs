@@ -585,10 +585,9 @@ impl PluginManager {
     }
 
     /// Takes a plugin's handlers, services and loaders off and returns them, and drops its
-    /// client version registrations.
+    /// Bedrock client version registrations.
     pub(super) async fn take_registrations(&self, source: &str) -> Registrations {
         // Plain data, nothing to hold back for the library
-        self.java_versions.unregister(source);
         self.bedrock_versions.unregister(source);
         let services = self.services.write().await.take_owned(source);
         let mut loaders = Vec::new();

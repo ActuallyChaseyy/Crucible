@@ -7,10 +7,7 @@ use pumpkin_protocol::{
             CConfigAddResourcePack, CConfigServerLinks, CFeatureFlags, CFinishConfig, CKnownPacks,
             CRegistryData, CUpdateTags,
         },
-        login::{
-            CApplyOptions, CEncryptionRequest, CLoginSuccess, CSetCompression, FLAG_COMPRESSION,
-            FLAG_ENCRYPTION,
-        },
+        login::{CEncryptionRequest, CLoginSuccess, CSetCompression},
     },
     java::server::login::{
         SEncryptionResponse, SLoginCookieResponse, SLoginPluginResponse, SLoginStart,

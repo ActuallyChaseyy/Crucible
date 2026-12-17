@@ -18,9 +18,8 @@ use pumpkin_protocol::{
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
         server::config::{
-            SAcceptCodeOfConduct, SAcknowledgeFinishConfig, SClientInformationConfig,
-            SConfigCookieResponse, SConfigPong, SConfigResourcePack, SKeepAlive, SKnownPacks,
-            SPluginMessage,
+            SAcknowledgeFinishConfig, SClientInformationConfig, SConfigCookieResponse, SConfigPong,
+            SConfigResourcePack, SKeepAlive, SKnownPacks, SPluginMessage,
         },
     },
     packet::MultiVersionJavaPacket,
@@ -84,8 +83,6 @@ pub struct PendingConnection {
     /// Whether `CLoginSuccess` has been sent, mirroring vanilla's
     /// `State::PROTOCOL_SWITCHING`. Login acknowledgement is only valid after it.
     pub login_success_sent: bool,
-    /// The verified stream keys, switched on once the client answers `CApplyOptions`.
-    pub pending_stream_keys: Option<StreamKeys>,
     /// Compression announced to the client, switched on at login acknowledgement.
     pub requested_compression: Option<CompressionInfo>,
     /// For the connection packet events.
@@ -137,7 +134,6 @@ impl PendingConnection {
             packet_limiter,
             login_started: false,
             login_success_sent: false,
-            pending_stream_keys: None,
             requested_compression: None,
             verify_token: None,
             session_key_exchange: None,
@@ -579,9 +575,6 @@ impl PendingConnection {
                 );
                 Ok(None)
             }
-            id if id == pumpkin_protocol::java::server::login::SOptionsApplied::to_id(version) => {
-                Ok(self.handle_options_applied(server).await)
-            }
             id if id
                 == pumpkin_protocol::java::server::login::SLoginAcknowledged::to_id(version) =>
             {
@@ -655,10 +648,6 @@ impl PendingConnection {
             }
             id if id == SConfigPong::to_id(version) => {
                 let _pong = SConfigPong::read(&mut payload, &version)?;
-                Ok(None)
-            }
-            id if id == SAcceptCodeOfConduct::to_id(version) => {
-                let _accept = SAcceptCodeOfConduct::read(&mut payload, &version)?;
                 Ok(None)
             }
             _ => Err(ReadingError::Message(format!(
