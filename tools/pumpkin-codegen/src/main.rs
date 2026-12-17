@@ -329,6 +329,7 @@ fn generate_staged(dir: &Path) {
         &fs::read(dir.join("brewing.json")).expect("Missing brewing recipes"),
     )
     .expect("Invalid brewing recipes");
+    let potions = fs::read_to_string(dir.join("potion.json")).expect("Missing potion data");
     let output = dir.join("generated");
     fs::create_dir_all(&output).expect("Cannot create staging output");
     for (file, tokens) in [
@@ -338,6 +339,7 @@ fn generate_staged(dir: &Path) {
             registry::staged(&dir.join("synced_registries.json")),
         ),
         ("potion_brewing.rs", potion_brewing::generate(recipes)),
+        ("potion.rs", potion::generate(&potions)),
         (
             "packet.rs",
             packet::generate(version::JavaMinecraftVersion::V_1_21, packets),

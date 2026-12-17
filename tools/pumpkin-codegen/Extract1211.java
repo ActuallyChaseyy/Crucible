@@ -22,6 +22,7 @@ class Extract1211 {
         var gson = new Gson();
         Files.writeString(output.resolve("synced_registries.json"), gson.toJson(registries()));
         Files.writeString(output.resolve("brewing.json"), gson.toJson(brewing()));
+        Files.writeString(output.resolve("potion.json"), gson.toJson(potions()));
     }
 
     static Map<String, Map<String, String>> registries() {
@@ -51,6 +52,26 @@ class Extract1211 {
     }
 
     record Recipe(String fromItem, String fromPotion, String ingredient, String toItem, String toPotion) {}
+
+    record Effect(String id, int duration, int amplifier, boolean ambient,
+                  boolean show_particles, boolean show_icon) {}
+
+    record Potion(int id, List<Effect> effects) {}
+
+    static Map<String, Potion> potions() {
+        var result = new LinkedHashMap<String, Potion>();
+        for (var holder : lt.h.i().toList()) {
+            var name = holder.h().a().a();
+            var effects = new ArrayList<Effect>();
+            for (var effect : holder.a().a()) {
+                var effectId = "minecraft:" + effect.c().e().orElseThrow().a().a();
+                effects.add(new Effect(effectId, effect.d(), effect.e(), effect.f(),
+                    effect.g(), effect.h()));
+            }
+            result.put(name, new Potion(lt.h.a(holder.a()), effects));
+        }
+        return result;
+    }
 
     static List<Recipe> brewing() {
         var brewing = cwt.a(cpn.f); // PotionBrewing.bootstrap(FeatureFlags.VANILLA_SET)

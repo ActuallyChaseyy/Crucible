@@ -66,9 +66,13 @@ impl Effect {
 
 /// Generates the `TokenStream` for the `Potion` struct, `Effect` struct, and `from_name` lookup.
 pub fn build() -> TokenStream {
+    generate(&fs::read_to_string("../../assets/potion.json").unwrap())
+}
+
+/// Generates potion definitions from a serialized potion registry.
+pub fn generate(input: &str) -> TokenStream {
     let potions: BTreeMap<String, Potion> =
-        serde_json::from_str(&fs::read_to_string("../../assets/potion.json").unwrap())
-            .expect("Failed to parse potion.json");
+        serde_json::from_str(input).expect("Failed to parse potion.json");
 
     let mut variants = TokenStream::new();
     let mut name_to_type = TokenStream::new();
