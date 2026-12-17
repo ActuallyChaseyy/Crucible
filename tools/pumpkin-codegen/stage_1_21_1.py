@@ -12,6 +12,8 @@ import tempfile
 import urllib.request
 import zipfile
 
+from item_report import adapt_item_report_files
+
 VERSION = "1.21.1"
 URL = "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar"
 SHA256 = "e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb"
@@ -58,6 +60,7 @@ def stage(jar, output):
             cwd=work, check=True,
         )
         shutil.move(Path(work) / "generated/reports", output / "reports")
+        adapt_item_report_files(output / "reports", output / "items.json")
         server = Path(work) / "versions" / VERSION / f"server-{VERSION}.jar"
         libraries = sorted((Path(work) / "libraries").rglob("*.jar"))
         classpath = os.pathsep.join(map(str, [server, *libraries]))
