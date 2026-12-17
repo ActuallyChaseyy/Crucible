@@ -335,14 +335,14 @@ use pumpkin_protocol::codec::var_ulong::VarULong;
 use pumpkin_protocol::java::client::play::{
     Animation, CAcknowledgeBlockChange, CActionBar, CAwardStats, CBlockEntityData, CBlockUpdate,
     CChangeDifficulty, CCloseContainer, CCombatDeath, CCustomPayload, CDisguisedChatMessage,
-    CEntityAnimation, CEntityPositionSync, CEntityVelocity, CGameEvent, CHurtAnimation,
-    CItemCooldown, CMapItemData, COpenBook, COpenMountScreen, COpenScreen, COpenSignEditor,
-    CParticle, CPlayServerLinks, CPlayerAbilities, CPlayerInfoUpdate, CPlayerPosition,
-    CPlayerSpawnPosition, CRespawn, CSetCamera, CSetContainerContent, CSetContainerProperty,
-    CSetContainerSlot, CSetCursorItem, CSetExperience, CSetHealth, CSetPlayerInventory,
-    CSetSelectedSlot, CSoundEffect, CStopSound, CSubtitle, CSystemChatMessage, CTabList,
-    CTitleAnimation, CTitleText, CUnloadChunk, CUpdateTime, GameEvent, MapIcon, MapPatch,
-    PlayerAction, PlayerInfoFlags, PlayerSpawnData, PreviousMessage, Statistic,
+    CEntityAnimation, CEntityVelocity, CGameEvent, CHurtAnimation, CItemCooldown, CMapItemData,
+    COpenBook, COpenMountScreen, COpenScreen, COpenSignEditor, CParticle, CPlayServerLinks,
+    CPlayerAbilities, CPlayerInfoUpdate, CPlayerPosition, CPlayerSpawnPosition, CRespawn,
+    CSetCamera, CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
+    CSetExperience, CSetHealth, CSetPlayerInventory, CSetSelectedSlot, CSoundEffect, CStopSound,
+    CSubtitle, CSystemChatMessage, CTabList, CTeleportEntity, CTitleAnimation, CTitleText,
+    CUnloadChunk, CUpdateTime, GameEvent, MapIcon, MapPatch, PlayerAction, PlayerInfoFlags,
+    PlayerSpawnData, PreviousMessage, Statistic,
 };
 use pumpkin_protocol::java::server::play::{
     SClickSlot, SContainerButtonClick, SRenameItem, SlotActionType,
@@ -840,7 +840,6 @@ pub struct Player {
     pub warden_spawn_tracker: std::sync::Mutex<WardenSpawnTracker>,
     pub score: AtomicI32,
     pub spawn_extra_particles_on_fall: AtomicBool,
-    pub post_effects: std::sync::Mutex<Vec<String>>,
     /// Inbound packets waiting to be processed during player tick.
     pub inbound_packets: SegQueue<RawPacket>,
     shoulders: Mutex<shoulders::Shoulders>,
@@ -1187,7 +1186,6 @@ impl Player {
             warden_spawn_tracker: std::sync::Mutex::new(WardenSpawnTracker::default()),
             score: AtomicI32::new(0),
             spawn_extra_particles_on_fall: AtomicBool::new(false),
-            post_effects: std::sync::Mutex::new(Vec::new()),
             inbound_packets: SegQueue::new(),
         }
     }
@@ -1210,78 +1208,6 @@ impl Player {
             horizontal_collision: false,
         });
         Ok(())
-    }
-
-    #[must_use]
-    pub fn get_post_effects(&self) -> Vec<String> {
-        self.post_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
-
-    #[must_use]
-    pub fn has_post_effect(&self, effect: &str) -> bool {
-        self.post_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .any(|e| e == effect)
-    }
-
-    pub fn add_post_effect(&self, effect: String) -> bool {
-        let mut effects = self
-            .post_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if effects.iter().any(|e| e == &effect) {
-            return false;
-        }
-        effects.push(effect);
-        self.try_send_client_packet(&pumpkin_protocol::java::client::play::CPostEffects::new(
-            &effects,
-        ));
-        true
-    }
-
-    pub fn remove_post_effect(&self, effect: &str) -> bool {
-        let mut effects = self
-            .post_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        effects.iter().position(|e| e == effect).is_some_and(|pos| {
-            effects.remove(pos);
-            self.try_send_client_packet(&pumpkin_protocol::java::client::play::CPostEffects::new(
-                &effects,
-            ));
-            true
-        })
-    }
-
-    pub fn clear_post_effects(&self) -> usize {
-        let mut effects = self
-            .post_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if effects.is_empty() {
-            return 0;
-        }
-        let count = effects.len();
-        effects.clear();
-        self.try_send_client_packet(&pumpkin_protocol::java::client::play::CPostEffects::new(
-            &effects,
-        ));
-        count
-    }
-
-    pub fn send_post_effects(&self) {
-        let effects = self
-            .post_effects
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.try_send_client_packet(&pumpkin_protocol::java::client::play::CPostEffects::new(
-            &effects,
-        ));
     }
 
     /// Sets the tab list header and footer for Java Edition clients.
@@ -9006,13 +8932,13 @@ impl EntityBase for Player {
             entity.world.load().broadcast_to_chunk_except(
                 chunk_pos,
                 &[self.living_entity.entity.entity_uuid],
-                &CEntityPositionSync::new(
+                &CTeleportEntity::new(
                     self.living_entity.entity.entity_id.into(),
                     position,
                     Vector3::new(0.0, 0.0, 0.0),
                     yaw,
                     pitch,
-                    entity.head_yaw.load(),
+                    &[],
                     entity.on_ground.load(Ordering::SeqCst),
                 ),
             );

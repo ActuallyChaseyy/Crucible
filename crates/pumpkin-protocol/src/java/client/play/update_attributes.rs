@@ -463,12 +463,12 @@ mod tests {
     }
 
     #[test]
-    fn update_attributes_packet_id_for_26_4() {
+    fn update_attributes_packet_id_for_1_21_1() {
         assert_eq!(
-            CUpdateAttributes::to_id(JavaMinecraftVersion::V_26_4),
-            UPDATE_ATTRIBUTES.to_id(JavaMinecraftVersion::V_26_4)
+            CUpdateAttributes::to_id(JavaMinecraftVersion::V_1_21),
+            UPDATE_ATTRIBUTES.to_id(JavaMinecraftVersion::V_1_21)
         );
-        assert_eq!(CUpdateAttributes::to_id(JavaMinecraftVersion::V_26_4), 135);
+        assert_eq!(CUpdateAttributes::to_id(JavaMinecraftVersion::V_1_21), 0x75);
     }
 
     #[test]
@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn armor_attribute_encodes_for_26_4() {
-        let version = JavaMinecraftVersion::V_26_4;
+        let version = JavaMinecraftVersion::V_1_21;
         assert_armor_attribute_payload(&encoded_armor_attributes(version), version);
     }
 }

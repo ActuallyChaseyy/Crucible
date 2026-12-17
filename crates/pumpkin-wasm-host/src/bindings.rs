@@ -56,8 +56,6 @@ define_bindings! {
         "pumpkin:plugin/player@0.2.1.[method]player.teleport": async | store | trappable,
         "pumpkin:plugin/player@0.2.1.[method]player.teleport-world": async | store | trappable,
         "pumpkin:plugin/player@0.2.1.[method]player.wake-up": async | store | trappable,
-        "pumpkin:plugin/player@0.2.1.[method]java-player.show-dialog": async | store | trappable,
-        "pumpkin:plugin/player@0.2.1.[method]java-player.clear-dialog": async | store | trappable,
         "pumpkin:plugin/player@0.2.1.[method]java-player.kick": async | store | trappable,
         "pumpkin:plugin/player@0.2.1.[method]bedrock-player.kick": async | store | trappable,
         "pumpkin:plugin/server@0.2.1.[method]ban-manager.ban-ip": async | store | trappable,

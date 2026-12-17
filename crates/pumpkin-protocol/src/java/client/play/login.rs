@@ -431,8 +431,8 @@ mod tests {
         let mut slice = &serialized[..];
         let packet_id = slice.get_var_int().expect("packet_id").0;
         assert_eq!(
-            packet_id, 0x33,
-            "Login packet ID must match the native 26.4 packet ID"
+            packet_id, 0x2B,
+            "Login packet ID must match the native 1.21.1 packet ID"
         );
 
         let entity_id = slice.get_i32_be().expect("entity_id");

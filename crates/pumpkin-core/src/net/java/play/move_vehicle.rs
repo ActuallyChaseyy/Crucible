@@ -8,10 +8,6 @@ impl JavaClient {
         packet: &SMoveVehicle,
         server: &Server,
     ) {
-        // A movement packet was received this tick — tracked for SClientTickEnd zeroing.
-        self.received_movement_this_tick
-            .store(true, Ordering::Relaxed);
-
         if !(packet.x.is_finite()
             && packet.y.is_finite()
             && packet.z.is_finite()

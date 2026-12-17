@@ -9,7 +9,7 @@ use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::sound::{Sound, SoundCategory};
 use pumpkin_data::tag::{self, Taggable};
 use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_protocol::java::client::play::CEntityPositionSync;
+use pumpkin_protocol::java::client::play::CTeleportEntity;
 use pumpkin_util::GameMode;
 use pumpkin_util::math::boundingbox::BoundingBox;
 use pumpkin_util::math::position::BlockPos;
@@ -95,13 +95,13 @@ impl HappyGhastEntity {
             let world = entity.world.load();
             world.send_to_tracking_players(
                 entity,
-                &CEntityPositionSync::new(
+                &CTeleportEntity::new(
                     entity.entity_id.into(),
                     pos,
                     Vector3::new(0.0, 0.0, 0.0),
                     entity.yaw.load(),
                     entity.pitch.load(),
-                    entity.head_yaw.load(),
+                    &[],
                     entity.on_ground.load(Ordering::Relaxed),
                 ),
             );

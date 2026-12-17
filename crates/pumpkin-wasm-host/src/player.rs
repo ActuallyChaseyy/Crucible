@@ -9,7 +9,6 @@ use std::sync::atomic::Ordering;
 use wasmtime::component::{Accessor, HasSelf, Resource};
 
 use crate::pumpkin::plugin::forms::Form;
-use crate::pumpkin::plugin::java_dialogs::Dialog;
 use crate::state::PluginHostState;
 use crate::{
     events::{from_wasm_game_mode, from_wasm_position, to_wasm_game_mode, to_wasm_position},
@@ -42,7 +41,6 @@ use pumpkin_core::{
 use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_protocol::Property;
 use pumpkin_protocol::bedrock::client::modal_form_request::CModalFormRequest;
-use pumpkin_protocol::java::client::dialog::DialogNBT;
 use pumpkin_util::permission::PermissionLvl;
 use pumpkin_util::translation::Locale;
 use std::str::FromStr;
@@ -165,67 +163,6 @@ pub(crate) const fn to_wasm_java_version(
         JavaMinecraftVersion::V_26_3 => pumpkin::plugin::player::JavaMinecraftVersion::V263,
         JavaMinecraftVersion::V_26_4 => pumpkin::plugin::player::JavaMinecraftVersion::V264,
         JavaMinecraftVersion::Unknown => pumpkin::plugin::player::JavaMinecraftVersion::Unknown,
-    }
-}
-
-pub(crate) const fn from_wasm_java_version(
-    version: pumpkin::plugin::player::JavaMinecraftVersion,
-) -> JavaMinecraftVersion {
-    match version {
-        pumpkin::plugin::player::JavaMinecraftVersion::V172 => JavaMinecraftVersion::V_1_7_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V176 => JavaMinecraftVersion::V_1_7_6,
-        pumpkin::plugin::player::JavaMinecraftVersion::V18 => JavaMinecraftVersion::V_1_8,
-        pumpkin::plugin::player::JavaMinecraftVersion::V19 => JavaMinecraftVersion::V_1_9,
-        pumpkin::plugin::player::JavaMinecraftVersion::V191 => JavaMinecraftVersion::V_1_9_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V192 => JavaMinecraftVersion::V_1_9_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V193 => JavaMinecraftVersion::V_1_9_3,
-        pumpkin::plugin::player::JavaMinecraftVersion::V110 => JavaMinecraftVersion::V_1_10,
-        pumpkin::plugin::player::JavaMinecraftVersion::V111 => JavaMinecraftVersion::V_1_11,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1111 => JavaMinecraftVersion::V_1_11_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V112 => JavaMinecraftVersion::V_1_12,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1121 => JavaMinecraftVersion::V_1_12_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1122 => JavaMinecraftVersion::V_1_12_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V113 => JavaMinecraftVersion::V_1_13,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1131 => JavaMinecraftVersion::V_1_13_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1132 => JavaMinecraftVersion::V_1_13_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V114 => JavaMinecraftVersion::V_1_14,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1141 => JavaMinecraftVersion::V_1_14_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1142 => JavaMinecraftVersion::V_1_14_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1143 => JavaMinecraftVersion::V_1_14_3,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1144 => JavaMinecraftVersion::V_1_14_4,
-        pumpkin::plugin::player::JavaMinecraftVersion::V115 => JavaMinecraftVersion::V_1_15,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1151 => JavaMinecraftVersion::V_1_15_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1152 => JavaMinecraftVersion::V_1_15_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V116 => JavaMinecraftVersion::V_1_16,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1161 => JavaMinecraftVersion::V_1_16_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1162 => JavaMinecraftVersion::V_1_16_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1163 => JavaMinecraftVersion::V_1_16_3,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1164 => JavaMinecraftVersion::V_1_16_4,
-        pumpkin::plugin::player::JavaMinecraftVersion::V117 => JavaMinecraftVersion::V_1_17,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1171 => JavaMinecraftVersion::V_1_17_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V118 => JavaMinecraftVersion::V_1_18,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1182 => JavaMinecraftVersion::V_1_18_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V119 => JavaMinecraftVersion::V_1_19,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1191 => JavaMinecraftVersion::V_1_19_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1193 => JavaMinecraftVersion::V_1_19_3,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1194 => JavaMinecraftVersion::V_1_19_4,
-        pumpkin::plugin::player::JavaMinecraftVersion::V120 => JavaMinecraftVersion::V_1_20,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1202 => JavaMinecraftVersion::V_1_20_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1203 => JavaMinecraftVersion::V_1_20_3,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1205 => JavaMinecraftVersion::V_1_20_5,
-        pumpkin::plugin::player::JavaMinecraftVersion::V121 => JavaMinecraftVersion::V_1_21,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1212 => JavaMinecraftVersion::V_1_21_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1214 => JavaMinecraftVersion::V_1_21_4,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1215 => JavaMinecraftVersion::V_1_21_5,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1216 => JavaMinecraftVersion::V_1_21_6,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1217 => JavaMinecraftVersion::V_1_21_7,
-        pumpkin::plugin::player::JavaMinecraftVersion::V1219 => JavaMinecraftVersion::V_1_21_9,
-        pumpkin::plugin::player::JavaMinecraftVersion::V12111 => JavaMinecraftVersion::V_1_21_11,
-        pumpkin::plugin::player::JavaMinecraftVersion::V261 => JavaMinecraftVersion::V_26_1,
-        pumpkin::plugin::player::JavaMinecraftVersion::V262 => JavaMinecraftVersion::V_26_2,
-        pumpkin::plugin::player::JavaMinecraftVersion::V263 => JavaMinecraftVersion::V_26_3,
-        pumpkin::plugin::player::JavaMinecraftVersion::V264 => JavaMinecraftVersion::V_26_4,
-        pumpkin::plugin::player::JavaMinecraftVersion::Unknown => JavaMinecraftVersion::Unknown,
     }
 }
 
@@ -1896,20 +1833,6 @@ impl pumpkin::plugin::player::HostPlayer for PluginHostState {
         Ok(list)
     }
 
-    fn get_post_effects(&mut self, player: Resource<Player>) -> wasmtime::Result<Vec<String>> {
-        let player = self.get(&player)?;
-        Ok(player.get_post_effects())
-    }
-
-    fn has_post_effect(
-        &mut self,
-        player: Resource<Player>,
-        effect: String,
-    ) -> wasmtime::Result<bool> {
-        let player = self.get(&player)?;
-        Ok(player.has_post_effect(&effect))
-    }
-
     fn get_statistic(
         &mut self,
         player: Resource<Player>,
@@ -3576,41 +3499,6 @@ impl pumpkin::plugin::player::HostPlayerWithStore<PluginHostState> for HasSelf<P
         .await
     }
 
-    async fn add_post_effect(
-        accessor: &Accessor<PluginHostState, Self>,
-        player: Resource<Player>,
-        effect: String,
-    ) -> wasmtime::Result<bool> {
-        let player = accessor.get_res(&player)?;
-        Ok(player.add_post_effect(effect))
-    }
-
-    async fn remove_post_effect(
-        accessor: &Accessor<PluginHostState, Self>,
-        player: Resource<Player>,
-        effect: String,
-    ) -> wasmtime::Result<bool> {
-        let player = accessor.get_res(&player)?;
-        Ok(player.remove_post_effect(&effect))
-    }
-
-    async fn clear_post_effects(
-        accessor: &Accessor<PluginHostState, Self>,
-        player: Resource<Player>,
-    ) -> wasmtime::Result<u32> {
-        let player = accessor.get_res(&player)?;
-        Ok(player.clear_post_effects() as u32)
-    }
-
-    async fn send_post_effects(
-        accessor: &Accessor<PluginHostState, Self>,
-        player: Resource<Player>,
-    ) -> wasmtime::Result<()> {
-        let player = accessor.get_res(&player)?;
-        player.send_post_effects();
-        Ok(())
-    }
-
     async fn heal(
         accessor: &Accessor<PluginHostState, Self>,
         player: Resource<Player>,
@@ -4265,106 +4153,6 @@ impl pumpkin::plugin::player::HostJavaPlayerWithStore<PluginHostState>
             );
         }
         Ok(())
-    }
-
-    #[allow(clippy::too_many_lines)]
-    async fn show_dialog(
-        accessor: &Accessor<PluginHostState, Self>,
-        player: Resource<pumpkin::plugin::player::JavaPlayer>,
-        dialog: Dialog,
-    ) -> wasmtime::Result<()> {
-        let (player, protocol_dialog) = accessor.with(|mut host| -> wasmtime::Result<_> {
-            let state = host.get();
-            let player = state.get(&player)?.clone();
-            let protocol_dialog = super::events::dialog::protocol_dialog_from_wasm(state, &dialog);
-            Ok((player, protocol_dialog))
-        })?;
-
-        let operation = async move {
-            if let Some(server) = player.world().server.upgrade() {
-                let mut event =
-                    pumpkin_core::plugin::api::events::dialog::dialog_show::DialogShowEvent::new(
-                        player.clone(),
-                        protocol_dialog.clone(),
-                    );
-                event = server.plugin_manager.fire(&server, event).await;
-                if event.cancelled {
-                    return Ok(());
-                }
-            }
-
-            if let pumpkin_core::net::ClientPlatform::Java(client) = player.client.as_ref() {
-                match client.connection_state.load() {
-                    pumpkin_protocol::ConnectionState::Config => {
-                        client.try_send_packet(
-                            &pumpkin_protocol::java::client::config::CConfigShowDialog::new(
-                                pumpkin_protocol::IdOr::Value(DialogNBT::from_dialog(
-                                    &protocol_dialog,
-                                )),
-                            ),
-                        );
-                    }
-                    pumpkin_protocol::ConnectionState::Play => {
-                        client.try_send_packet(
-                            &pumpkin_protocol::java::client::play::CPlayShowDialog::new(
-                                pumpkin_protocol::IdOr::Value(DialogNBT::from_dialog(
-                                    &protocol_dialog,
-                                )),
-                            ),
-                        );
-                    }
-                    _ => {}
-                }
-            }
-
-            Ok(())
-        };
-
-        in_active_context(accessor, operation).await?
-    }
-
-    async fn clear_dialog(
-        accessor: &Accessor<PluginHostState, Self>,
-        player: Resource<pumpkin::plugin::player::JavaPlayer>,
-    ) -> wasmtime::Result<()> {
-        let player = accessor.with(|mut host| -> wasmtime::Result<_> {
-            let state = host.get();
-            let player = state.get(&player)?.clone();
-            Ok(player)
-        })?;
-
-        let operation = async move {
-            if let Some(server) = player.world().server.upgrade() {
-                let mut event =
-                    pumpkin_core::plugin::api::events::dialog::dialog_clear::DialogClearEvent::new(
-                        player.clone(),
-                    );
-                event = server.plugin_manager.fire(&server, event).await;
-                if event.cancelled {
-                    return Ok(());
-                }
-            }
-
-            if let pumpkin_core::net::ClientPlatform::Java(client) = player.client.as_ref() {
-                match client.connection_state.load() {
-                    pumpkin_protocol::ConnectionState::Config => {
-                        client.try_send_packet(
-                            &pumpkin_protocol::java::client::config::CConfigClearDialog::new(),
-                        );
-                    }
-                    pumpkin_protocol::ConnectionState::Play => {
-                        client.try_send_packet(
-                            &pumpkin_protocol::java::client::play::CPlayClearDialog::new(),
-                        );
-                    }
-                    _ => {}
-                }
-            }
-
-            Ok(())
-        };
-
-        in_active_context(accessor, operation).await?
     }
 
     async fn kick(

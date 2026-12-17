@@ -70,12 +70,6 @@ impl ItemRegistry {
         {
             crate::item::items::goat_horn::GoatHornItem
                 .normal_use_with_hand(item, player, yaw, pitch, hand);
-        } else if stack
-            .get_data_component::<pumpkin_data::data_component_impl::RecipesImpl>()
-            .is_some()
-        {
-            crate::item::items::knowledge_book::KnowledgeBookItem
-                .normal_use_with_hand(item, player, yaw, pitch, hand);
         }
 
         if let Some(cooldown) = cooldown

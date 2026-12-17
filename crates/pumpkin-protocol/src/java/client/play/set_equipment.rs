@@ -183,12 +183,12 @@ mod tests {
     }
 
     #[test]
-    fn set_equipment_packet_id_for_26_4() {
+    fn set_equipment_packet_id_for_1_21_1() {
         assert_eq!(
-            CSetEquipment::to_id(JavaMinecraftVersion::V_26_4),
-            SET_EQUIPMENT.to_id(JavaMinecraftVersion::V_26_4)
+            CSetEquipment::to_id(JavaMinecraftVersion::V_1_21),
+            SET_EQUIPMENT.to_id(JavaMinecraftVersion::V_1_21)
         );
-        assert_eq!(CSetEquipment::to_id(JavaMinecraftVersion::V_26_4), 105);
+        assert_eq!(CSetEquipment::to_id(JavaMinecraftVersion::V_1_21), 0x5B);
     }
 
     #[test]
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn armour_slots_encode_for_26_4() {
-        let version = JavaMinecraftVersion::V_26_4;
+        let version = JavaMinecraftVersion::V_1_21;
         assert_armor_payload(&encoded_armor(version), version);
     }
 }

@@ -8,7 +8,7 @@ use pumpkin_gametest::{
     VERIFY_TEST_BATCH_SIZE, clear_structure_area, resource_selector_matches,
 };
 use pumpkin_nbt::{NbtCompound, tag::NbtTag};
-use pumpkin_protocol::java::client::play::{CGameTestRelativePos, SuggestionProviders};
+use pumpkin_protocol::java::client::play::SuggestionProviders;
 use pumpkin_util::PermissionLvl;
 use pumpkin_util::identifier::Identifier;
 use pumpkin_util::math::position::BlockPos;
@@ -994,7 +994,6 @@ impl CommandExecutor for PosExecutor {
             ),
             false,
         );
-        player.try_send_client_packet(&CGameTestRelativePos::new(target, relative));
         Ok(1)
     }
 }

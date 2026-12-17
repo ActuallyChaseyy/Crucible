@@ -6,8 +6,8 @@ use pumpkin_data::BlockDirection;
 use pumpkin_data::translation;
 use pumpkin_protocol::bedrock::client::CMovePlayer;
 use pumpkin_protocol::java::client::play::{
-    CEntityPositionSync, CHeadRot, CPlayerPosition, CSetCamera, CUpdateEntityPos,
-    CUpdateEntityPosRot, CUpdateEntityRot,
+    CHeadRot, CPlayerPosition, CSetCamera, CTeleportEntity, CUpdateEntityPos, CUpdateEntityPosRot,
+    CUpdateEntityRot,
 };
 use pumpkin_protocol::java::server::play::SPlayerInput;
 use pumpkin_util::GameMode;
@@ -501,13 +501,13 @@ impl Player {
         if pos_changed && delta.length_squared() >= 64.0 {
             world.send_to_tracking_players_editioned(
                 entity,
-                &CEntityPositionSync::new(
+                &CTeleportEntity::new(
                     entity_id.into(),
                     pos,
                     Vector3::new(0.0, 0.0, 0.0),
                     entity.yaw.load(),
                     entity.pitch.load(),
-                    entity.head_yaw.load(),
+                    &[],
                     on_ground,
                 ),
                 &self.bedrock_move_packet(CMovePlayer::MODE_TELEPORT, on_ground, 0),

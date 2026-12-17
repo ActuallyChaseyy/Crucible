@@ -14,11 +14,9 @@ use pumpkin_data::{
     sound::Sound,
     tag::{Tag, Taggable},
 };
-use pumpkin_protocol::java::client::play::CAddEntityMotion;
 use pumpkin_util::math::{
     boundingbox::BoundingBox, position::BlockPos, vector2::Vector2, vector3::Vector3,
 };
-use pumpkin_util::version::JavaMinecraftVersion;
 use pumpkin_world::chunk::ChunkData;
 use pumpkin_world::world::BlockAccessor;
 use rand::seq::SliceRandom;
@@ -834,26 +832,11 @@ impl<'a> Explosion<'a> {
                 if let Some(knockback) = knockback
                     && entity_base.accepts_push_impulses()
                 {
-                    Self::push(entity_base.as_ref(), knockback);
+                    entity_base.get_entity().add_velocity(knockback);
                 }
             }
 
             self.on_explosion_hit(entity_base.as_ref());
-        }
-    }
-
-    /// A player moves what it controls itself, so it gets the impulse to add instead.
-    fn push(entity_base: &dyn EntityBase, knockback: Vector3<f64>) {
-        let controller = entity_base.get_controlling_passenger();
-        let controller = controller.as_deref().unwrap_or(entity_base);
-        let entity = entity_base.get_entity();
-        if let Some(player) = controller.get_player()
-            && player.client.java_version() >= JavaMinecraftVersion::V_26_4
-        {
-            player
-                .try_send_client_packet(&CAddEntityMotion::new(entity.entity_id.into(), knockback));
-        } else {
-            entity.add_velocity(knockback);
         }
     }
 

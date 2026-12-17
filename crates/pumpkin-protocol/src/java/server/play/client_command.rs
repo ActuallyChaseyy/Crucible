@@ -16,8 +16,6 @@ impl SClientCommand {
     pub const REQUEST_STATS: i32 = 1;
     /// 1.7.10 - 1.15.2: Open Inventory Achievement
     pub const OPEN_INVENTORY_ACHIEVEMENT: i32 = 2;
-    /// 26.1+: Request `GameRule` Values
-    pub const REQUEST_GAMERULE_VALUES: i32 = 2;
 
     #[must_use]
     pub const fn new(action_id: VarInt) -> Self {

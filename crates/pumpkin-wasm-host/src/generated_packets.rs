@@ -19,15 +19,6 @@ pub fn serialize_java_packet(
     version: JavaMinecraftVersion,
 ) -> Option<Bytes> {
     match packet {
-        ClientboundPacket::ConfigCCodeOfConduct(data) => {
-            let p = pumpkin_protocol::java::client::config::CCodeOfConduct {
-                code_of_conduct: &data.code_of_conduct,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
         ClientboundPacket::ConfigCConfigDisconnect(data) => {
             let p = pumpkin_protocol::java::client::config::CConfigDisconnect {
                 reason: &data.reason,
@@ -66,29 +57,11 @@ pub fn serialize_java_packet(
                 .unwrap();
             Some(buf.into())
         }
-        ClientboundPacket::ConfigCConfigPostEffects(data) => {
-            let p = pumpkin_protocol::java::client::config::CConfigPostEffects {
-                effects: &data.effects,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
         ClientboundPacket::ConfigCTransfer(data) => {
             let var_int_port = VarInt(data.port);
             let p = pumpkin_protocol::java::client::config::CTransfer {
                 host: &data.host,
                 port: &var_int_port,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::LoginCApplyOptions(data) => {
-            let p = pumpkin_protocol::java::client::login::CApplyOptions {
-                options: data.options.try_into().unwrap(),
             };
             let mut buf = Vec::new();
             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
@@ -138,23 +111,6 @@ pub fn serialize_java_packet(
                 pumpkin_util::text::TextComponent::text(data.action_bar.clone());
             let p = pumpkin_protocol::java::client::play::CActionBar {
                 action_bar: &component_action_bar,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CAddEntityMotion(data) => {
-            let parsed_impulse: [f64; 3] = serde_json::from_str(&data.impulse).ok()?;
-            let p = pumpkin_protocol::java::client::play::CAddEntityMotion {
-                entity_id: VarInt(data.entity_id),
-                impulse: pumpkin_protocol::codec::lp_vector_3d::LpVector3d(
-                    pumpkin_util::math::vector3::Vector3::new(
-                        parsed_impulse[0],
-                        parsed_impulse[1],
-                        parsed_impulse[2],
-                    ),
-                ),
             };
             let mut buf = Vec::new();
             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
@@ -309,40 +265,6 @@ pub fn serialize_java_packet(
                 .unwrap();
             Some(buf.into())
         }
-        ClientboundPacket::CDebugBlockValue(data) => {
-            let p = pumpkin_protocol::java::client::play::CDebugBlockValue {
-                pos: pumpkin_util::math::position::BlockPos::new(
-                    data.pos.0, data.pos.1, data.pos.2,
-                ),
-                name: &data.name,
-                value: &data.value,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CDebugEntityValue(data) => {
-            let p = pumpkin_protocol::java::client::play::CDebugEntityValue {
-                entity_id: VarInt(data.entity_id),
-                name: &data.name,
-                value: &data.value,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CDebugEvent(data) => {
-            let p = pumpkin_protocol::java::client::play::CDebugEvent {
-                name: &data.name,
-                data: &data.data,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
         ClientboundPacket::CDebugSample(data) => {
             let vec_sample: Vec<_> = data.sample.iter().map(|v| *v as _).collect();
             let p = pumpkin_protocol::java::client::play::CDebugSample {
@@ -378,6 +300,16 @@ pub fn serialize_java_packet(
             let p = pumpkin_protocol::java::client::play::CEntityAnimation {
                 entity_id: VarInt(data.entity_id),
                 animation: data.animation.try_into().unwrap(),
+            };
+            let mut buf = Vec::new();
+            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .unwrap();
+            Some(buf.into())
+        }
+        ClientboundPacket::CSwingArm(data) => {
+            let p = pumpkin_protocol::java::client::play::CSwingArm {
+                entity_id: VarInt(data.entity_id),
+                off_hand: data.off_hand.try_into().unwrap(),
             };
             let mut buf = Vec::new();
             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
@@ -425,38 +357,6 @@ pub fn serialize_java_packet(
             let p = pumpkin_protocol::java::client::play::CGameEvent {
                 event: data.event.try_into().unwrap(),
                 value: data.value.try_into().unwrap(),
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CGameTestHighlightPos(data) => {
-            let p = pumpkin_protocol::java::client::play::CGameTestHighlightPos {
-                pos: pumpkin_util::math::position::BlockPos::new(
-                    data.pos.0, data.pos.1, data.pos.2,
-                ),
-                color: data.color.try_into().unwrap(),
-                label: &data.label,
-                duration_ms: data.duration_ms.try_into().unwrap(),
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CGameTestRelativePos(data) => {
-            let p = pumpkin_protocol::java::client::play::CGameTestRelativePos {
-                absolute_pos: pumpkin_util::math::position::BlockPos::new(
-                    data.absolute_pos.0,
-                    data.absolute_pos.1,
-                    data.absolute_pos.2,
-                ),
-                relative_pos: pumpkin_util::math::position::BlockPos::new(
-                    data.relative_pos.0,
-                    data.relative_pos.1,
-                    data.relative_pos.2,
-                ),
             };
             let mut buf = Vec::new();
             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
@@ -671,16 +571,6 @@ pub fn serialize_java_packet(
                 .unwrap();
             Some(buf.into())
         }
-        ClientboundPacket::CPlayerRotation(data) => {
-            let p = pumpkin_protocol::java::client::play::CPlayerRotation {
-                yaw: data.yaw.try_into().unwrap(),
-                pitch: data.pitch.try_into().unwrap(),
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
         ClientboundPacket::CPlayerSpawnPosition(data) => {
             let p = pumpkin_protocol::java::client::play::CPlayerSpawnPosition {
                 dimension_name: data.dimension_name.clone(),
@@ -697,57 +587,12 @@ pub fn serialize_java_packet(
                 .unwrap();
             Some(buf.into())
         }
-        ClientboundPacket::CPostEffects(data) => {
-            let p = pumpkin_protocol::java::client::play::CPostEffects {
-                effects: &data.effects,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
         ClientboundPacket::CProjectilePower(data) => {
             let p = pumpkin_protocol::java::client::play::CProjectilePower {
                 entity_id: VarInt(data.entity_id),
                 x_power: data.x_power.try_into().unwrap(),
                 y_power: data.y_power.try_into().unwrap(),
                 z_power: data.z_power.try_into().unwrap(),
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CRecipeBookAdd(data) => {
-            let p = pumpkin_protocol::java::client::play::CRecipeBookAdd {
-                replace: data.replace.try_into().unwrap(),
-                dynamic_recipes: &[],
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CRecipeBookRemove(data) => {
-            let vec_recipes: Vec<VarInt> = data.recipes.iter().map(|v| VarInt(*v)).collect();
-            let p = pumpkin_protocol::java::client::play::CRecipeBookRemove {
-                recipes: &vec_recipes,
-            };
-            let mut buf = Vec::new();
-            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
-                .unwrap();
-            Some(buf.into())
-        }
-        ClientboundPacket::CRecipeBookSettings(data) => {
-            let p = pumpkin_protocol::java::client::play::CRecipeBookSettings {
-                crafting_open: data.crafting_open.try_into().unwrap(),
-                crafting_filtering: data.crafting_filtering.try_into().unwrap(),
-                furnace_open: data.furnace_open.try_into().unwrap(),
-                furnace_filtering: data.furnace_filtering.try_into().unwrap(),
-                blast_furnace_open: data.blast_furnace_open.try_into().unwrap(),
-                blast_furnace_filtering: data.blast_furnace_filtering.try_into().unwrap(),
-                smoker_open: data.smoker_open.try_into().unwrap(),
-                smoker_filtering: data.smoker_filtering.try_into().unwrap(),
             };
             let mut buf = Vec::new();
             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
@@ -879,6 +724,13 @@ pub fn serialize_java_packet(
                 food: VarInt(data.food),
                 food_saturation: data.food_saturation.try_into().unwrap(),
             };
+            let mut buf = Vec::new();
+            pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+                .unwrap();
+            Some(buf.into())
+        }
+        ClientboundPacket::CSetSelectedSlot(data) => {
+            let p = pumpkin_protocol::java::client::play::CSetSelectedSlot { slot: data.slot };
             let mut buf = Vec::new();
             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
                 .unwrap();
@@ -1218,15 +1070,6 @@ pub fn deserialize_java_serverbound_packet(
         ConnectionState::HandShake => None,
         ConnectionState::Login => None,
         ConnectionState::Play => match id {
-            id if id == pumpkin_protocol::java::server::play::SAttack::to_id(version) => {
-                use pumpkin_protocol::ServerPacket;
-                let p = <pumpkin_protocol::java::server::play::SAttack as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
-                Some(ServerboundPacket::SAttack(
-                    crate::pumpkin::plugin::java_packets::SAttack {
-                        entity_id: p.entity_id.0.try_into().ok()?,
-                    },
-                ))
-            }
             id if id
                 == pumpkin_protocol::java::server::play::SBlockEntityTagQuery::to_id(version) =>
             {
@@ -1236,18 +1079,6 @@ pub fn deserialize_java_serverbound_packet(
                     crate::pumpkin::plugin::java_packets::SBlockEntityTagQuery {
                         transaction_id: p.transaction_id.0.try_into().ok()?,
                         location: (p.location.0.x, p.location.0.y, p.location.0.z),
-                    },
-                ))
-            }
-            id if id
-                == pumpkin_protocol::java::server::play::SBundleItemSelected::to_id(version) =>
-            {
-                use pumpkin_protocol::ServerPacket;
-                let p = <pumpkin_protocol::java::server::play::SBundleItemSelected as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
-                Some(ServerboundPacket::SBundleItemSelected(
-                    crate::pumpkin::plugin::java_packets::SBundleItemSelected {
-                        slot_id: p.slot_id.0.try_into().ok()?,
-                        selected_item_index: p.selected_item_index.0.try_into().ok()?,
                     },
                 ))
             }
@@ -1376,19 +1207,6 @@ pub fn deserialize_java_serverbound_packet(
                     },
                 ))
             }
-            id if id
-                == pumpkin_protocol::java::server::play::SDebugSubscriptionRequest::to_id(
-                    version,
-                ) =>
-            {
-                use pumpkin_protocol::ServerPacket;
-                let p = <pumpkin_protocol::java::server::play::SDebugSubscriptionRequest as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
-                Some(ServerboundPacket::SDebugSubscriptionRequest(
-                    crate::pumpkin::plugin::java_packets::SDebugSubscriptionRequest {
-                        sample_type: p.sample_type.0.try_into().ok()?,
-                    },
-                ))
-            }
             id if id == pumpkin_protocol::java::server::play::SEntityTagQuery::to_id(version) => {
                 use pumpkin_protocol::ServerPacket;
                 let p = <pumpkin_protocol::java::server::play::SEntityTagQuery as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
@@ -1449,30 +1267,6 @@ pub fn deserialize_java_serverbound_packet(
                     crate::pumpkin::plugin::java_packets::SPaddleBoat {
                         left_paddle: p.left_paddle.try_into().ok()?,
                         right_paddle: p.right_paddle.try_into().ok()?,
-                    },
-                ))
-            }
-            id if id
-                == pumpkin_protocol::java::server::play::SPickItemFromBlock::to_id(version) =>
-            {
-                use pumpkin_protocol::ServerPacket;
-                let p = <pumpkin_protocol::java::server::play::SPickItemFromBlock as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
-                Some(ServerboundPacket::SPickItemFromBlock(
-                    crate::pumpkin::plugin::java_packets::SPickItemFromBlock {
-                        pos: (p.pos.0.x, p.pos.0.y, p.pos.0.z),
-                        include_data: p.include_data.try_into().ok()?,
-                    },
-                ))
-            }
-            id if id
-                == pumpkin_protocol::java::server::play::SPickItemFromEntity::to_id(version) =>
-            {
-                use pumpkin_protocol::ServerPacket;
-                let p = <pumpkin_protocol::java::server::play::SPickItemFromEntity as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
-                Some(ServerboundPacket::SPickItemFromEntity(
-                    crate::pumpkin::plugin::java_packets::SPickItemFromEntity {
-                        id: p.id.0.try_into().ok()?,
-                        include_data: p.include_data.try_into().ok()?,
                     },
                 ))
             }
@@ -1738,12 +1532,12 @@ pub fn deserialize_java_serverbound_packet(
                     },
                 ))
             }
-            id if id == pumpkin_protocol::java::server::play::SSpectateEntity::to_id(version) => {
+            id if id == pumpkin_protocol::java::server::play::SSwingArm::to_id(version) => {
                 use pumpkin_protocol::ServerPacket;
-                let p = <pumpkin_protocol::java::server::play::SSpectateEntity as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
-                Some(ServerboundPacket::SSpectateEntity(
-                    crate::pumpkin::plugin::java_packets::SSpectateEntity {
-                        target: p.target.0.try_into().ok()?,
+                let p = <pumpkin_protocol::java::server::play::SSwingArm as pumpkin_protocol::ServerPacket>::read(&mut payload, &version).ok()?;
+                Some(ServerboundPacket::SSwingArm(
+                    crate::pumpkin::plugin::java_packets::SSwingArm {
+                        hand: p.hand.0.try_into().ok()?,
                     },
                 ))
             }
@@ -1828,16 +1622,6 @@ pub trait ToWitClientboundJava {
     fn to_wit(&self) -> ClientboundPacket;
 }
 
-impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CCodeOfConduct<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::ConfigCCodeOfConduct(
-            crate::pumpkin::plugin::java_packets::ConfigCCodeOfConduct {
-                code_of_conduct: self.code_of_conduct.to_string(),
-            },
-        )
-    }
-}
-
 impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CConfigDisconnect<'_> {
     fn to_wit(&self) -> ClientboundPacket {
         ClientboundPacket::ConfigCConfigDisconnect(
@@ -1879,32 +1663,12 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CPluginMes
     }
 }
 
-impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CConfigPostEffects<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::ConfigCConfigPostEffects(
-            crate::pumpkin::plugin::java_packets::ConfigCConfigPostEffects {
-                effects: self.effects.iter().map(|s| s.to_string()).collect(),
-            },
-        )
-    }
-}
-
 impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CTransfer<'_> {
     fn to_wit(&self) -> ClientboundPacket {
         ClientboundPacket::ConfigCTransfer(crate::pumpkin::plugin::java_packets::ConfigCTransfer {
             host: self.host.to_string(),
             port: self.port.0.try_into().unwrap(),
         })
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::login::CApplyOptions {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::LoginCApplyOptions(
-            crate::pumpkin::plugin::java_packets::LoginCApplyOptions {
-                options: self.options.try_into().unwrap(),
-            },
-        )
     }
 }
 
@@ -1955,22 +1719,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CActionBar<'
         ClientboundPacket::CActionBar(crate::pumpkin::plugin::java_packets::CActionBar {
             action_bar: serde_json::to_string(&self.action_bar).unwrap_or_default(),
         })
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CAddEntityMotion {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CAddEntityMotion(
-            crate::pumpkin::plugin::java_packets::CAddEntityMotion {
-                entity_id: self.entity_id.0.try_into().unwrap(),
-                impulse: serde_json::to_string(&[
-                    self.impulse.0.x,
-                    self.impulse.0.y,
-                    self.impulse.0.z,
-                ])
-                .unwrap_or_default(),
-            },
-        )
     }
 }
 
@@ -2099,39 +1847,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CCustomPaylo
     }
 }
 
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CDebugBlockValue<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CDebugBlockValue(
-            crate::pumpkin::plugin::java_packets::CDebugBlockValue {
-                pos: (self.pos.0.x, self.pos.0.y, self.pos.0.z),
-                name: self.name.to_string(),
-                value: self.value.to_string(),
-            },
-        )
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CDebugEntityValue<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CDebugEntityValue(
-            crate::pumpkin::plugin::java_packets::CDebugEntityValue {
-                entity_id: self.entity_id.0.try_into().unwrap(),
-                name: self.name.to_string(),
-                value: self.value.to_string(),
-            },
-        )
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CDebugEvent<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CDebugEvent(crate::pumpkin::plugin::java_packets::CDebugEvent {
-            name: self.name.to_string(),
-            data: self.data.iter().map(|v| *v as _).collect(),
-        })
-    }
-}
-
 impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CDebugSample<'_> {
     fn to_wit(&self) -> ClientboundPacket {
         ClientboundPacket::CDebugSample(crate::pumpkin::plugin::java_packets::CDebugSample {
@@ -2168,6 +1883,15 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CEntityAnima
                 animation: self.animation.try_into().unwrap(),
             },
         )
+    }
+}
+
+impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CSwingArm {
+    fn to_wit(&self) -> ClientboundPacket {
+        ClientboundPacket::CSwingArm(crate::pumpkin::plugin::java_packets::CSwingArm {
+            entity_id: self.entity_id.0.try_into().unwrap(),
+            off_hand: self.off_hand.try_into().unwrap(),
+        })
     }
 }
 
@@ -2211,38 +1935,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CGameEvent {
             event: self.event.try_into().unwrap(),
             value: self.value.try_into().unwrap(),
         })
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CGameTestHighlightPos<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CGameTestHighlightPos(
-            crate::pumpkin::plugin::java_packets::CGameTestHighlightPos {
-                pos: (self.pos.0.x, self.pos.0.y, self.pos.0.z),
-                color: self.color.try_into().unwrap(),
-                label: self.label.to_string(),
-                duration_ms: self.duration_ms.try_into().unwrap(),
-            },
-        )
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CGameTestRelativePos {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CGameTestRelativePos(
-            crate::pumpkin::plugin::java_packets::CGameTestRelativePos {
-                absolute_pos: (
-                    self.absolute_pos.0.x,
-                    self.absolute_pos.0.y,
-                    self.absolute_pos.0.z,
-                ),
-                relative_pos: (
-                    self.relative_pos.0.x,
-                    self.relative_pos.0.y,
-                    self.relative_pos.0.z,
-                ),
-            },
-        )
     }
 }
 
@@ -2435,15 +2127,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CRemovePlaye
     }
 }
 
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CPlayerRotation {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CPlayerRotation(crate::pumpkin::plugin::java_packets::CPlayerRotation {
-            yaw: self.yaw.try_into().unwrap(),
-            pitch: self.pitch.try_into().unwrap(),
-        })
-    }
-}
-
 impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CPlayerSpawnPosition {
     fn to_wit(&self) -> ClientboundPacket {
         ClientboundPacket::CPlayerSpawnPosition(
@@ -2457,14 +2140,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CPlayerSpawn
     }
 }
 
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CPostEffects<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CPostEffects(crate::pumpkin::plugin::java_packets::CPostEffects {
-            effects: self.effects.iter().map(|s| s.to_string()).collect(),
-        })
-    }
-}
-
 impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CProjectilePower {
     fn to_wit(&self) -> ClientboundPacket {
         ClientboundPacket::CProjectilePower(
@@ -2473,33 +2148,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CProjectileP
                 x_power: self.x_power.try_into().unwrap(),
                 y_power: self.y_power.try_into().unwrap(),
                 z_power: self.z_power.try_into().unwrap(),
-            },
-        )
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CRecipeBookRemove<'_> {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CRecipeBookRemove(
-            crate::pumpkin::plugin::java_packets::CRecipeBookRemove {
-                recipes: self.recipes.iter().map(|v| v.0 as _).collect(),
-            },
-        )
-    }
-}
-
-impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CRecipeBookSettings {
-    fn to_wit(&self) -> ClientboundPacket {
-        ClientboundPacket::CRecipeBookSettings(
-            crate::pumpkin::plugin::java_packets::CRecipeBookSettings {
-                crafting_open: self.crafting_open.try_into().unwrap(),
-                crafting_filtering: self.crafting_filtering.try_into().unwrap(),
-                furnace_open: self.furnace_open.try_into().unwrap(),
-                furnace_filtering: self.furnace_filtering.try_into().unwrap(),
-                blast_furnace_open: self.blast_furnace_open.try_into().unwrap(),
-                blast_furnace_filtering: self.blast_furnace_filtering.try_into().unwrap(),
-                smoker_open: self.smoker_open.try_into().unwrap(),
-                smoker_filtering: self.smoker_filtering.try_into().unwrap(),
             },
         )
     }
@@ -2632,6 +2280,14 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CSetHealth {
             food: self.food.0.try_into().unwrap(),
             food_saturation: self.food_saturation.try_into().unwrap(),
         })
+    }
+}
+
+impl ToWitClientboundJava for pumpkin_protocol::java::client::play::CSetSelectedSlot {
+    fn to_wit(&self) -> ClientboundPacket {
+        ClientboundPacket::CSetSelectedSlot(
+            crate::pumpkin::plugin::java_packets::CSetSelectedSlot { slot: self.slot },
+        )
     }
 }
 
@@ -2867,9 +2523,6 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::status::CStatusRes
 
 #[must_use]
 pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::config::CCodeOfConduct>() {
-        return Some(p.to_wit());
-    }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::config::CConfigDisconnect>()
     {
         return Some(p.to_wit());
@@ -2883,15 +2536,7 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::config::CPluginMessage>() {
         return Some(p.to_wit());
     }
-    if let Some(p) =
-        any.downcast_ref::<pumpkin_protocol::java::client::config::CConfigPostEffects>()
-    {
-        return Some(p.to_wit());
-    }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::config::CTransfer>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::login::CApplyOptions>() {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::login::CLoginDisconnect>() {
@@ -2911,9 +2556,6 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CActionBar>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CAddEntityMotion>() {
         return Some(p.to_wit());
     }
     if let Some(p) =
@@ -2959,15 +2601,6 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CCustomPayload>() {
         return Some(p.to_wit());
     }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CDebugBlockValue>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CDebugEntityValue>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CDebugEvent>() {
-        return Some(p.to_wit());
-    }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CDebugSample>() {
         return Some(p.to_wit());
     }
@@ -2978,6 +2611,9 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CEntityAnimation>() {
+        return Some(p.to_wit());
+    }
+    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CSwingArm>() {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CSetEntityMetadata>()
@@ -2991,16 +2627,6 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CGameEvent>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) =
-        any.downcast_ref::<pumpkin_protocol::java::client::play::CGameTestHighlightPos>()
-    {
-        return Some(p.to_wit());
-    }
-    if let Some(p) =
-        any.downcast_ref::<pumpkin_protocol::java::client::play::CGameTestRelativePos>()
-    {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CHeadRot>() {
@@ -3056,25 +2682,12 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CRemovePlayerInfo>() {
         return Some(p.to_wit());
     }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CPlayerRotation>() {
-        return Some(p.to_wit());
-    }
     if let Some(p) =
         any.downcast_ref::<pumpkin_protocol::java::client::play::CPlayerSpawnPosition>()
     {
         return Some(p.to_wit());
     }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CPostEffects>() {
-        return Some(p.to_wit());
-    }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CProjectilePower>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CRecipeBookRemove>() {
-        return Some(p.to_wit());
-    }
-    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CRecipeBookSettings>()
-    {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CRemoveEntities>() {
@@ -3123,6 +2736,9 @@ pub fn clientbound_java_any_to_wit(any: &dyn Any) -> Option<ClientboundPacket> {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CSetHealth>() {
+        return Some(p.to_wit());
+    }
+    if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CSetSelectedSlot>() {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::java::client::play::CSetPassengers>() {
@@ -3286,6 +2902,25 @@ pub fn serialize_bedrock_packet(packet: &BClientboundPacket) -> Option<Bytes> {
                     data.position.2 as _,
                 ),
                 data: VarInt(data.data),
+            };
+            let mut buf = Vec::new();
+            pumpkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
+            Some(buf.into())
+        }
+        BClientboundPacket::CCreakingHeartTrail(data) => {
+            let p = pumpkin_protocol::bedrock::client::CCreakingHeartTrail {
+                creaking: pumpkin_util::math::vector3::Vector3::new(
+                    data.creaking.0 as _,
+                    data.creaking.1 as _,
+                    data.creaking.2 as _,
+                ),
+                heart: pumpkin_util::math::position::BlockPos::new(
+                    data.heart.0,
+                    data.heart.1,
+                    data.heart.2,
+                ),
+                creaking_amount: data.creaking_amount.try_into().unwrap(),
+                heart_amount: data.heart_amount.try_into().unwrap(),
             };
             let mut buf = Vec::new();
             pumpkin_core::net::bedrock::BedrockClient::write_raw_packet(&p, &mut buf).unwrap();
@@ -3788,6 +3423,23 @@ impl ToWitClientboundBedrock for pumpkin_protocol::bedrock::client::CLevelEvent 
     }
 }
 
+impl ToWitClientboundBedrock for pumpkin_protocol::bedrock::client::CCreakingHeartTrail {
+    fn to_wit(&self) -> BClientboundPacket {
+        BClientboundPacket::CCreakingHeartTrail(
+            crate::pumpkin::plugin::bedrock_packets::CCreakingHeartTrail {
+                creaking: (
+                    self.creaking.x as _,
+                    self.creaking.y as _,
+                    self.creaking.z as _,
+                ),
+                heart: (self.heart.0.x, self.heart.0.y, self.heart.0.z),
+                creaking_amount: self.creaking_amount.try_into().unwrap(),
+                heart_amount: self.heart_amount.try_into().unwrap(),
+            },
+        )
+    }
+}
+
 impl ToWitClientboundBedrock for pumpkin_protocol::bedrock::client::CMobEffect {
     fn to_wit(&self) -> BClientboundPacket {
         BClientboundPacket::CMobEffect(crate::pumpkin::plugin::bedrock_packets::CMobEffect {
@@ -4092,6 +3744,9 @@ pub fn clientbound_bedrock_any_to_wit(any: &dyn Any) -> Option<BClientboundPacke
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::bedrock::client::CLevelEvent>() {
+        return Some(p.to_wit());
+    }
+    if let Some(p) = any.downcast_ref::<pumpkin_protocol::bedrock::client::CCreakingHeartTrail>() {
         return Some(p.to_wit());
     }
     if let Some(p) = any.downcast_ref::<pumpkin_protocol::bedrock::client::CMobEffect>() {

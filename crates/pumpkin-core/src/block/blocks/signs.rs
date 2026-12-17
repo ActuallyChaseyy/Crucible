@@ -4,7 +4,6 @@ use crate::block::entities::hanging_sign::HangingSignBlockEntity;
 use crate::block::entities::sign::{SIGN_EDIT_RANGE_BUFFER, SignBlockEntity, SignEntityRef, Text};
 use crate::command::CommandSender;
 use crate::command::context::command_source::CommandSource;
-use bytes::Bytes;
 use pumpkin_data::Block;
 use pumpkin_data::BlockDirection;
 use pumpkin_data::BlockId;
@@ -15,18 +14,13 @@ use pumpkin_data::tag::Taggable;
 use pumpkin_data::translation;
 use pumpkin_inventory::screen_handler::InventoryPlayer;
 use pumpkin_macros::pumpkin_block_from_tag;
-use pumpkin_nbt::serializer::{NbtWriteHelper, NbtWriteHelperJava};
-use pumpkin_nbt::tag::NbtTag;
-use pumpkin_protocol::IdOr;
-use pumpkin_protocol::java::client::dialog::DialogNBT;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector2::Vector2;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_util::text::TextComponent;
-use pumpkin_util::text::click::{ClickEvent, ClickPayload};
+use pumpkin_util::text::click::ClickEvent;
 use pumpkin_util::text::color::NamedColor;
 use pumpkin_world::tick::TickPriority;
-use tracing::debug;
 use uuid::Uuid;
 
 use crate::block::BlockBehaviour;
@@ -46,7 +40,7 @@ use crate::item::items::glowing_ink_sac::GlowingInkSacItem;
 use crate::item::items::honeycomb::HoneyCombItem;
 use crate::item::items::ink_sac::InkSacItem;
 use crate::world::World;
-use pumpkin_protocol::java::client::play::{COpenSignEditor, CPlayShowDialog};
+use pumpkin_protocol::java::client::play::COpenSignEditor;
 
 #[pumpkin_block_from_tag("minecraft:all_signs")]
 pub struct SignBlock;
@@ -725,48 +719,6 @@ fn is_plain_or_empty_text(text: &str) -> bool {
     }
 }
 
-/// Serializes a custom click action payload the same way the client sends it.
-fn click_payload_bytes(payload: &ClickPayload) -> Bytes {
-    let tag = payload.to_nbt();
-    let mut bytes = Vec::new();
-    let mut writer = NbtWriteHelperJava::new(&mut bytes);
-    if writer.write_u8(tag.get_type_id()).is_ok() {
-        let _ = tag.serialize_data(&mut writer);
-    }
-    bytes.into()
-}
-
-/// Shows an inline dialog from a `show_dialog` click event to a Java client.
-fn show_inline_dialog(player: &Arc<Player>, dialog: &ClickPayload) {
-    let NbtTag::Compound(compound) = dialog.to_nbt() else {
-        debug!("Skipping sign show_dialog with a non-inline dialog");
-        return;
-    };
-    if compound.is_empty() {
-        debug!("Skipping sign show_dialog with an empty dialog");
-        return;
-    }
-    let packet = CPlayShowDialog::new(IdOr::Value(DialogNBT::from_nbt(&compound)));
-    player.try_send_client_packet(&packet);
-}
-
-/// Runs a custom click action through the same plugin event used by the client packet.
-fn fire_custom_click_action(
-    server: &Arc<crate::server::Server>,
-    player: &Arc<Player>,
-    id: &str,
-    payload: Option<&ClickPayload>,
-) {
-    let payload = payload.map(click_payload_bytes);
-    let event =
-        crate::plugin::api::events::dialog::dialog_click_action::DialogClickActionEvent::new(
-            player.clone(),
-            id.to_string(),
-            payload,
-        );
-    server.plugin_manager.fire_blocking(server, event);
-}
-
 /// Executes any click events defined in the sign's text messages.
 fn execute_click_commands_if_present(
     world: &Arc<World>,
@@ -804,27 +756,20 @@ fn execute_click_commands_if_present(
             continue;
         }
 
-        match click_event {
-            ClickEvent::RunCommand { command } => {
-                let source = CommandSource::new(
-                    CommandSender::Dummy,
-                    world.clone(),
-                    Some(player.clone()),
-                    position.to_centered_f64(),
-                    Vector2::new(0.0, 0.0),
-                    player.gameprofile.name.clone(),
-                    player.get_display_name(),
-                    server.clone(),
-                );
-                let command = command.strip_prefix('/').unwrap_or(command.as_ref());
-                let dispatcher = server.command_dispatcher.load();
-                dispatcher.handle_command(&source, command);
-            }
-            ClickEvent::ShowDialog { dialog } => show_inline_dialog(player, &dialog),
-            ClickEvent::Custom { id, payload } => {
-                fire_custom_click_action(&server, player, &id, payload.as_ref());
-            }
-            _ => {}
+        if let ClickEvent::RunCommand { command } = click_event {
+            let source = CommandSource::new(
+                CommandSender::Dummy,
+                world.clone(),
+                Some(player.clone()),
+                position.to_centered_f64(),
+                Vector2::new(0.0, 0.0),
+                player.gameprofile.name.clone(),
+                player.get_display_name(),
+                server.clone(),
+            );
+            let command = command.strip_prefix('/').unwrap_or(command.as_ref());
+            let dispatcher = server.command_dispatcher.load();
+            dispatcher.handle_command(&source, command);
         }
     }
 

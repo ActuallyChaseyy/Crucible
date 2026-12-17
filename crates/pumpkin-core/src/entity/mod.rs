@@ -52,8 +52,8 @@ use pumpkin_protocol::{
     codec::var_int::VarInt,
     codec::var_ulong::VarULong,
     java::client::play::{
-        CEntityPositionSync, CEntityVelocity, CPlayerPosition, CSetEntityMetadata, CSetPassengers,
-        CSpawnEntity, Metadata, MetadataSerializer,
+        CEntityVelocity, CPlayerPosition, CSetEntityMetadata, CSetPassengers, CSpawnEntity,
+        CTeleportEntity, Metadata, MetadataSerializer,
     },
 };
 use pumpkin_util::math::vector3::Axis;
@@ -1269,14 +1269,6 @@ pub trait EntityBase: Send + Sync + std::any::Any {
 
     /// Vanilla `MinecartCollisionContext`: blocks whose collision this entity ignores.
     fn ignored_block_collisions(&self) -> Option<(BlockPos, Option<BlockPos>)> {
-        None
-    }
-
-    /// Vanilla `NewMinecartBehavior.lerpSteps`: the track steps the tracker sends instead of
-    /// move packets.
-    fn minecart_lerp_steps(
-        &self,
-    ) -> Option<&std::sync::Mutex<Vec<pumpkin_protocol::java::client::play::MinecartStep>>> {
         None
     }
 
@@ -5376,13 +5368,13 @@ impl Entity {
         let chunk_pos = self.chunk_pos.load();
         world.broadcast_to_chunk(
             chunk_pos,
-            &CEntityPositionSync::new(
+            &CTeleportEntity::new(
                 self.entity_id.into(),
                 position,
                 self.velocity.load(),
                 yaw.unwrap_or(self.yaw.load()),
                 pitch.unwrap_or(self.pitch.load()),
-                self.head_yaw.load(),
+                &[],
                 self.on_ground.load(Ordering::SeqCst),
             ),
         );

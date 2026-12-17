@@ -27,9 +27,9 @@ use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_protocol::codec::var_long::VarLong;
 use pumpkin_protocol::codec::{var_uint::VarUInt, var_ulong::VarULong};
 use pumpkin_protocol::java::client::play::{
-    CEntityPositionSync, CEntityVelocity, CHeadRot, CMoveMinecartAlongTrack, CProjectilePower,
-    CRemoveEntities, CSetEntityMetadata, CSetEquipment, CSetPassengers, CUpdateEntityPos,
-    CUpdateEntityPosRot, CUpdateEntityRot, Metadata, MinecartStep,
+    CEntityVelocity, CHeadRot, CProjectilePower, CRemoveEntities, CSetEntityMetadata,
+    CSetEquipment, CSetPassengers, CTeleportEntity, CUpdateEntityPos, CUpdateEntityPosRot,
+    CUpdateEntityRot, Metadata,
 };
 use pumpkin_protocol::ser::NetworkReadExt;
 use pumpkin_protocol::serial::{PacketRead, PacketWrite};
@@ -375,10 +375,6 @@ impl TrackedEntity {
                 entity.last_sent_pos.store(entity.pos.load());
                 entity.send_dirty_entity_data();
                 self.was_riding.store(true, Relaxed);
-            } else if let Some(steps) = self.entity.minecart_lerp_steps() {
-                self.send_minecart_steps(entity, steps, tick, rot_changed, world);
-                entity.last_sent_yaw.store(yaw, Relaxed);
-                entity.last_sent_pitch.store(pitch, Relaxed);
             } else {
                 let pos = entity.pos.load();
                 let sync = self.pick_move(entity, pos, tick, rot_changed);
@@ -469,42 +465,6 @@ impl TrackedEntity {
         }
     }
 
-    /// Vanilla `handleMinecartPosRot`: experimental carts move along their track steps.
-    fn send_minecart_steps(
-        &self,
-        entity: &Entity,
-        steps: &Mutex<Vec<MinecartStep>>,
-        tick: u32,
-        rot_changed: bool,
-        world: &World,
-    ) {
-        entity.send_dirty_entity_data();
-        let pos = entity.pos.load();
-        let steps = std::mem::take(&mut *steps.lock().unwrap_or_else(PoisonError::into_inner));
-        let id = VarInt(self.entity_id);
-        if steps.is_empty() {
-            let velocity = entity.velocity.load();
-            // Vanilla never updates `lastSentMovement` here.
-            let velocity_changed =
-                velocity.squared_distance_to_vec(&entity.last_sent_velocity.load()) > 1.0e-7;
-            let pos_changed = (pos - entity.last_sent_pos.load()).length_squared()
-                >= f64::from(7.629_394_5e-6f32);
-            if pos_changed || tick.is_multiple_of(60) || rot_changed || velocity_changed {
-                let step = MinecartStep {
-                    position: pos,
-                    movement: velocity,
-                    yaw: entity.yaw.load(),
-                    pitch: entity.pitch.load(),
-                    weight: 1.0,
-                };
-                self.send_to_tracking_players(&CMoveMinecartAlongTrack::new(id, &[step]), world);
-            }
-        } else {
-            self.send_to_tracking_players(&CMoveMinecartAlongTrack::new(id, &steps), world);
-        }
-        entity.last_sent_pos.store(pos);
-    }
-
     fn send_motion(&self, entity: &Entity, world: &World, projectile_power: Option<f64>) {
         let velocity = entity.velocity.load();
         if entity.velocity_changed_since_sent() {
@@ -585,13 +545,13 @@ impl TrackedEntity {
             MoveSync::Absolute => {
                 let head_yaw = entity.head_yaw.load();
                 self.send_to_tracking_players(
-                    &CEntityPositionSync::new(
+                    &CTeleportEntity::new(
                         id,
                         entity.pos.load(),
                         entity.velocity.load(),
                         entity.yaw.load(),
                         entity.pitch.load(),
-                        head_yaw,
+                        &[],
                         on_ground,
                     ),
                     world,
@@ -1447,9 +1407,7 @@ impl TrackedEntity {
             CUpdateEntityPos::to_id(CURRENT_MC_VERSION),
             CUpdateEntityPosRot::to_id(CURRENT_MC_VERSION),
             CUpdateEntityRot::to_id(CURRENT_MC_VERSION),
-            CEntityPositionSync::to_id(CURRENT_MC_VERSION),
             CTeleportEntity::to_id(CURRENT_MC_VERSION),
-            CMoveMinecartAlongTrack::to_id(CURRENT_MC_VERSION),
             CSetEntityMetadata::to_id(CURRENT_MC_VERSION),
             CHeadRot::to_id(CURRENT_MC_VERSION),
             CEntityVelocity::to_id(CURRENT_MC_VERSION),

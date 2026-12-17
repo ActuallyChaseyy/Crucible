@@ -35,10 +35,6 @@ interface java-packets {
     /// The actual data stored in the cookie. Limited to 5120 bytes
     payload: option<list<u8>>,
   }
-  record config-s-custom-click-action {
-    action-id: string,
-    payload: option<list<u8>>,
-  }
   record config-s-keep-alive {
     keep-alive-id: s64,
   }
@@ -109,24 +105,13 @@ interface java-packets {
     message-id: s32,
     data: option<list<u8>>,
   }
-  record s-attack {
-    entity-id: s32,
-  }
   record s-block-entity-tag-query {
     transaction-id: s32,
     location: tuple<s32, s32, s32>,
   }
-  record s-bundle-item-selected {
-    slot-id: s32,
-    selected-item-index: s32,
-  }
   record s-change-difficulty {
     /// WARNING: Could not fully translate type `Difficulty` to WIT
     difficulty: inexpressible-host-type,
-  }
-  record s-change-game-mode {
-    /// WARNING: Could not fully translate type `GameMode` to WIT
-    game-mode: inexpressible-host-type,
   }
   record s-chat-ack {
     offset: s32,
@@ -231,10 +216,6 @@ interface java-packets {
     key: string,
     payload: option<list<u8>>,
   }
-  record s-custom-click-action {
-    action-id: string,
-    payload: option<list<u8>>,
-  }
   /// A packet used for custom communication between the client and server.
   /// 
   /// This allows mods, plugins, or proxy software to send proprietary data over the standard
@@ -247,9 +228,6 @@ interface java-packets {
     data: list<u8>,
   }
   record s-debug-sample-subscription {
-    sample-type: s32,
-  }
-  record s-debug-subscription-request {
     sample-type: s32,
   }
   record s-edit-book {
@@ -295,14 +273,6 @@ interface java-packets {
   record s-paddle-boat {
     left-paddle: bool,
     right-paddle: bool,
-  }
-  record s-pick-item-from-block {
-    pos: tuple<s32, s32, s32>,
-    include-data: bool,
-  }
-  record s-pick-item-from-entity {
-    id: s32,
-    include-data: bool,
   }
   record s-play-ping-request {
     payload: s64,
@@ -459,13 +429,6 @@ interface java-packets {
     /// WARNING: Could not fully translate type `ItemStackSerializer < 'static >` to WIT
     clicked-item: inexpressible-host-type,
   }
-  record game-rule-entry {
-    game-rule-key: string,
-    value: string,
-  }
-  record s-set-game-rule {
-    entries: list<game-rule-entry>,
-  }
   record s-set-held-item {
     slot: s32,
   }
@@ -497,59 +460,11 @@ interface java-packets {
     seed: s64,
     %flags: u8,
   }
-  record s-set-test-block {
-    position: tuple<s32, s32, s32>,
-    mode: test-block-mode,
-    message: string,
-  }
-  enum test-block-mode {
-    start,
-    log,
-    fail,
-    accept,
-  }
-  record s-spectate-entity {
-    /// Vanilla `OPTIONAL_VAR_INT`: 0 for no target, otherwise the entity ID plus one.
-    target: s32,
-  }
   record s-swing-arm {
     hand: s32,
   }
   record s-teleport-to-entity {
     target: uuid,
-  }
-  record s-test-instance-block-action {
-    pos: tuple<s32, s32, s32>,
-    action: test-instance-block-action,
-    data: test-instance-block-data,
-  }
-  enum test-instance-block-action {
-    init,
-    query,
-    set,
-    reset,
-    save,
-    %export,
-    run,
-  }
-  record var-int-vector3 {
-    x: s32,
-    y: s32,
-    z: s32,
-  }
-  record test-instance-block-data {
-    test: option<string>,
-    size: var-int-vector3,
-    /// WARNING: Could not fully translate type `pumpkin_data :: block_rotation :: Rotation` to WIT
-    rotation: inexpressible-host-type,
-    ignore-entities: bool,
-    status: test-instance-block-status,
-    error-message: option<string>,
-  }
-  enum test-instance-block-status {
-    cleared,
-    running,
-    finished,
   }
   record s-update-sign {
     location: tuple<s32, s32, s32>,
@@ -588,9 +503,6 @@ interface java-packets {
     forced: bool,
     prompt-message: option<string>,
   }
-  record config-c-code-of-conduct {
-    code-of-conduct: string,
-  }
   record config-c-config-disconnect {
     reason: string,
   }
@@ -615,9 +527,6 @@ interface java-packets {
     channel: string,
     data: list<u8>,
   }
-  record config-c-config-post-effects {
-    effects: list<string>,
-  }
   /// Added in 1.20.2
   record config-c-registry-data {
     registry-id: string,
@@ -630,10 +539,6 @@ interface java-packets {
   record config-c-config-server-links {
     /// WARNING: Could not fully translate type `& 'a [Link < 'a >]` to WIT
     links: list<inexpressible-host-type>,
-  }
-  record config-c-config-show-dialog {
-    /// WARNING: Could not fully translate type `IdOr < DialogNBT < 'a > >` to WIT
-    dialog: inexpressible-host-type,
   }
   /// Stores some arbitrary data on the client, which persists between server transfers.
   /// The Notchian (vanilla) client only accepts cookies of up to 5 KiB in size.
@@ -648,9 +553,6 @@ interface java-packets {
   record config-c-update-tags {
     /// WARNING: Could not fully translate type `& 'a [pumpkin_data :: tag :: RegistryKey]` to WIT
     tags: list<inexpressible-host-type>,
-  }
-  record login-c-apply-options {
-    options: u8,
   }
   /// Sent by the server to retrieve a previously stored cookie from the client.
   /// 
@@ -752,10 +654,6 @@ interface java-packets {
   record c-action-bar {
     /// The text component to be displayed.
     action-bar: string,
-  }
-  record c-add-entity-motion {
-    entity-id: s32,
-    impulse: string,
   }
   record c-add-resource-pack {
     uuid: uuid,
@@ -914,7 +812,8 @@ interface java-packets {
     heightmaps: chunk-heightmaps,
     data: list<u8>,
     block-entities: list<chunk-block-entity>,
-    light-data: light-data,
+    /// WARNING: Could not fully translate type `LightData` to WIT
+    light-data: inexpressible-host-type,
   }
   record chunk-biome-entry {
     chunk-x: s32,
@@ -1229,25 +1128,6 @@ interface java-packets {
     /// the direction of the "damage tilt" camera effect.
     source-position: option<tuple<f64, f64, f64>>,
   }
-  record c-debug-block-value {
-    pos: tuple<s32, s32, s32>,
-    name: string,
-    value: string,
-  }
-  record c-debug-chunk-value {
-    chunk-pos: tuple<f64, f64>,
-    name: string,
-    value: string,
-  }
-  record c-debug-entity-value {
-    entity-id: s32,
-    name: string,
-    value: string,
-  }
-  record c-debug-event {
-    name: string,
-    data: list<u8>,
-  }
   record c-debug-sample {
     sample: list<s64>,
     sample-type: s32,
@@ -1307,8 +1187,7 @@ interface java-packets {
   }
   /// Plays the swing animation of an entity's hand.
   /// 
-  /// Up to 26.2 this was an animation of [`CEntityAnimation`], since 26.3 it is its own packet that
-  /// also carries the swing animation of the held item.
+  /// In 1.21.1 this is an animation of the `animate` packet, as in [`CEntityAnimation`].
   record c-swing-arm {
     entity-id: s32,
     off-hand: bool,
@@ -1331,31 +1210,6 @@ interface java-packets {
     /// A serialized collection of metadata entries.
     /// Ends with a terminal byte (0xFF).
     metadata: list<u8>,
-  }
-  /// Updates the exact position, rotation, and velocity of an entity.
-  /// 
-  /// This packet is used for server-side authority over entity movement.
-  /// In the latest protocol versions, this replaces several older "Relative Move"
-  /// packets to provide more precise synchronization and reduce "rubber-banding."
-  /// 
-  /// Note: This packet must NOT be used for the player receiving the packet or
-  /// any entity the player is currently riding.
-  record c-entity-position-sync {
-    /// The Entity ID of the entity being moved.
-    entity-id: s32,
-    /// The absolute position of the entity in the world.
-    position: tuple<f64, f64, f64>,
-    /// The current velocity (delta) of the entity, used by the client
-    /// for smooth interpolation.
-    delta: tuple<f64, f64, f64>,
-    /// The absolute yaw (horizontal rotation) in degrees.
-    yaw: f32,
-    /// The absolute pitch (vertical rotation) in degrees.
-    pitch: f32,
-    /// The absolute head yaw in degrees.
-    head-yaw: f32,
-    /// Whether the entity is currently touching the ground.
-    on-ground: bool,
   }
   /// Plays a sound effect that originates from a specific entity.
   /// 
@@ -1456,20 +1310,6 @@ interface java-packets {
     limited-crafting,
     start-waiting-chunks,
   }
-  record c-game-rule-values {
-    rules: list<tuple<string, string>>,
-  }
-  record c-game-test-highlight-pos {
-    pos: tuple<s32, s32, s32>,
-    color: s32,
-    label: string,
-    duration-ms: s32,
-  }
-  /// Highlights the block targeted by `/test pos` with its structure-relative position.
-  record c-game-test-relative-pos {
-    absolute-pos: tuple<s32, s32, s32>,
-    relative-pos: tuple<s32, s32, s32>,
-  }
   /// Rotates an entity's head to a specific yaw.
   /// 
   /// In Minecraft, an entity's "body yaw" and "head yaw" are separate.
@@ -1508,7 +1348,7 @@ interface java-packets {
     old-diameter: f64,
     /// The diameter the border is moving toward.
     new-diameter: f64,
-    /// The time (in milliseconds) it will take to reach `new_diameter`.
+    /// The time (in game ticks) it will take to reach `new_diameter`.
     speed: s64,
     /// The maximum distance a player can be teleported by a portal
     /// before the border prevents the teleport.
@@ -1560,16 +1400,8 @@ interface java-packets {
   record c-light-update {
     chunk-x: s32,
     chunk-z: s32,
-    light-data: light-data,
-  }
-  record light-data {
-    trust-edges: bool,
-    sky-light-mask: list<s64>,
-    block-light-mask: list<s64>,
-    empty-sky-light-mask: list<s64>,
-    empty-block-light-mask: list<s64>,
-    sky-light-arrays: list<list<u8>>,
-    block-light-arrays: list<list<u8>>,
+    /// WARNING: Could not fully translate type `LightData` to WIT
+    light-data: inexpressible-host-type,
   }
   /// The "Join Game" packet that transitions the client from the Configuration state
   /// to the Play state.
@@ -1644,18 +1476,6 @@ interface java-packets {
     experience: s32,
     is-regular-villager: bool,
     can-restock: bool,
-  }
-  /// Vanilla `NewMinecartBehavior.MinecartStep`.
-  record minecart-step {
-    position: tuple<f64, f64, f64>,
-    movement: tuple<f64, f64, f64>,
-    yaw: f32,
-    pitch: f32,
-    weight: f32,
-  }
-  record c-move-minecart-along-track {
-    entity-id: s32,
-    steps: list<minecart-step>,
   }
   record c-move-vehicle {
     x: f64,
@@ -1902,10 +1722,6 @@ interface java-packets {
     /// A list of UUIDs corresponding to the players that should be removed.
     players: list<uuid>,
   }
-  record c-player-rotation {
-    yaw: f32,
-    pitch: f32,
-  }
   record player-spawn-data {
     /// The Dimension for the current dimension's properties (lighting, sky color).
     /// 
@@ -1945,38 +1761,11 @@ interface java-packets {
     /// (1.21.9+)
     pitch: f32,
   }
-  record c-post-effects {
-    effects: list<string>,
-  }
   record c-projectile-power {
     entity-id: s32,
     x-power: f64,
     y-power: f64,
     z-power: f64,
-  }
-  /// Clientbound packet that adds recipes to the client's recipe book.
-  /// `replace = true` means the client replaces its current recipe list.
-  record c-recipe-book-add {
-    replace: bool,
-    /// WARNING: Could not fully translate type `& 'a [DynamicRecipe]` to WIT
-    dynamic-recipes: list<inexpressible-host-type>,
-  }
-  record c-recipe-book-remove {
-    recipes: list<s32>,
-  }
-  /// Sent by the server to update the player's recipe book open/filter state.
-  /// 
-  /// Wire format: 4 `TypeSettings` pairs (crafting, furnace, `blast_furnace`, smoker),
-  /// each pair is (`is_open`: bool, `is_filtering`: bool).
-  record c-recipe-book-settings {
-    crafting-open: bool,
-    crafting-filtering: bool,
-    furnace-open: bool,
-    furnace-filtering: bool,
-    blast-furnace-open: bool,
-    blast-furnace-filtering: bool,
-    smoker-open: bool,
-    smoker-filtering: bool,
   }
   /// Sent by the server to instruct the client to remove (despawn) one or more entities.
   /// 
@@ -2056,6 +1845,10 @@ interface java-packets {
     /// WARNING: Could not fully translate type `& 'a ItemStackSerializer < 'a >` to WIT
     slot-data: inexpressible-host-type,
   }
+  /// Sets the item on the player's cursor.
+  /// 
+  /// 1.21.1 has no dedicated packet: vanilla sends a `container_set_slot` packet with container id
+  /// `-1` and slot `-1`. The client ignores the state id for this container.
   record c-set-cursor-item {
     /// WARNING: Could not fully translate type `& 'a ItemStackSerializer < 'a >` to WIT
     stack: inexpressible-host-type,
@@ -2088,6 +1881,10 @@ interface java-packets {
     entity-id: s32,
     passengers: list<s32>,
   }
+  /// Sets one slot of the player's own inventory.
+  /// 
+  /// 1.21.1 has no dedicated packet: vanilla sends a `container_set_slot` packet with container id
+  /// `-2` and the inventory slot index. The client ignores the state id for this container.
   record c-set-player-inventory {
     slot: s32,
     /// WARNING: Could not fully translate type `& 'a ItemStackSerializer < 'a >` to WIT
@@ -2130,10 +1927,6 @@ interface java-packets {
     fade-in-ticks: s32,
     stay-ticks: s32,
     fade-out-ticks: s32,
-  }
-  record c-play-show-dialog {
-    /// WARNING: Could not fully translate type `IdOr < DialogNBT < 'a > >` to WIT
-    dialog: inexpressible-host-type,
   }
   record c-sound-effect {
     /// WARNING: Could not fully translate type `IdOr < SoundEvent >` to WIT
@@ -2208,10 +2001,6 @@ interface java-packets {
     /// WARNING: Could not fully translate type `& 'a [PositionFlag]` to WIT
     relatives: list<inexpressible-host-type>,
     on-ground: bool,
-  }
-  record c-test-instance-block-status {
-    status: string,
-    size: option<list<s32>>,
   }
   record c-ticking-state {
     tick-rate: f32,
@@ -2321,36 +2110,6 @@ interface java-packets {
     /// WARNING: Could not fully translate type `& 'a [pumpkin_data :: tag :: RegistryKey]` to WIT
     tags: list<inexpressible-host-type>,
   }
-  enum waypoint-operation {
-    track,
-    untrack,
-    update,
-  }
-  /// Generated; extracted from variant arm. See `waypoint-target.chunk` for details.
-  record waypoint-target-chunk {
-    x: s32,
-    z: s32,
-  }
-  variant waypoint-target {
-    position(tuple<s32, s32, s32>),
-    chunk(waypoint-target-chunk),
-    azimuth(f32),
-    empty,
-  }
-  record waypoint-icon {
-    style: option<string>,
-    color: s32,
-  }
-  record tracked-waypoint {
-    identifier: uuid,
-    icon: option<waypoint-icon>,
-    target: waypoint-target,
-  }
-  /// Syncs tracked waypoints (`ClientboundTrackedWaypointPacket`) to client.
-  record c-waypoint {
-    operation: waypoint-operation,
-    waypoint: tracked-waypoint,
-  }
   /// Sent by the server to trigger a specific sound or particle effect at a world location.
   /// 
   /// This is used for a wide variety of effects, from breaking blocks and firework
@@ -2393,7 +2152,6 @@ interface java-packets {
     json-response: string,
   }
   variant serverbound-packet {
-    config-s-accept-code-of-conduct,
     /// This packet signals to the server that the client is ready to transition
     /// from the `Configuration` state to the `Play` state.
     config-s-acknowledge-finish-config,
@@ -2404,7 +2162,6 @@ interface java-packets {
     /// Cookies allow servers to store small amounts of data on the client side,
     /// which can be retrieved later (e.g., for session tracking or preferences)
     config-s-config-cookie-response(config-s-config-cookie-response),
-    config-s-custom-click-action(config-s-custom-click-action),
     config-s-keep-alive(config-s-keep-alive),
     config-s-known-packs(config-s-known-packs),
     /// A packet used for custom communication between the client and server.
@@ -2424,13 +2181,9 @@ interface java-packets {
     /// Acknowledgement to the `CLoginSuccess` packet sent by the server.
     login-s-login-acknowledged,
     login-s-login-start(login-s-login-start),
-    login-s-options-applied,
     login-s-login-plugin-response(login-s-login-plugin-response),
-    s-attack(s-attack),
     s-block-entity-tag-query(s-block-entity-tag-query),
-    s-bundle-item-selected(s-bundle-item-selected),
     s-change-difficulty(s-change-difficulty),
-    s-change-game-mode(s-change-game-mode),
     s-chat-ack(s-chat-ack),
     s-chat-command(s-chat-command),
     s-chat-command-signed(s-chat-command-signed),
@@ -2439,7 +2192,6 @@ interface java-packets {
     s-click-slot(s-click-slot),
     s-client-command(s-client-command),
     s-client-information-play(s-client-information-play),
-    s-client-tick-end,
     s-close-container(s-close-container),
     s-command-suggestion(s-command-suggestion),
     s-configuration-acknowledged,
@@ -2448,14 +2200,12 @@ interface java-packets {
     /// Response to a `CCookieRequest` (play) from the server.
     /// The Notchian (vanilla) server only accepts responses of up to 5 KiB in size.
     s-cookie-response(s-cookie-response),
-    s-custom-click-action(s-custom-click-action),
     /// A packet used for custom communication between the client and server.
     /// 
     /// This allows mods, plugins, or proxy software to send proprietary data over the standard
     /// Minecraft protocol.
     s-custom-payload(s-custom-payload),
     s-debug-sample-subscription(s-debug-sample-subscription),
-    s-debug-subscription-request(s-debug-subscription-request),
     s-edit-book(s-edit-book),
     s-entity-tag-query(s-entity-tag-query),
     s-interact(s-interact),
@@ -2464,8 +2214,6 @@ interface java-packets {
     s-lock-difficulty(s-lock-difficulty),
     s-move-vehicle(s-move-vehicle),
     s-paddle-boat(s-paddle-boat),
-    s-pick-item-from-block(s-pick-item-from-block),
-    s-pick-item-from-entity(s-pick-item-from-entity),
     s-play-ping-request(s-play-ping-request),
     s-place-recipe(s-place-recipe),
     s-player-abilities(s-player-abilities),
@@ -2473,8 +2221,6 @@ interface java-packets {
     s-player-command(s-player-command),
     s-set-player-ground(s-set-player-ground),
     s-player-input(s-player-input),
-    /// Added in 1.21.4
-    s-player-loaded,
     s-player-position(s-player-position),
     s-player-position-rotation(s-player-position-rotation),
     s-player-rotation(s-player-rotation),
@@ -2490,14 +2236,11 @@ interface java-packets {
     s-set-command-block(s-set-command-block),
     s-set-command-minecart(s-set-command-minecart),
     s-set-creative-slot(s-set-creative-slot),
-    s-set-game-rule(s-set-game-rule),
     s-set-held-item(s-set-held-item),
     s-set-jigsaw-block(s-set-jigsaw-block),
     s-set-structure-block(s-set-structure-block),
-    s-set-test-block(s-set-test-block),
-    s-spectate-entity(s-spectate-entity),
+    s-swing-arm(s-swing-arm),
     s-teleport-to-entity(s-teleport-to-entity),
-    s-test-instance-block-action(s-test-instance-block-action),
     s-update-sign(s-update-sign),
     s-use-item(s-use-item),
     s-use-item-on(s-use-item-on),
@@ -2515,8 +2258,6 @@ interface java-packets {
   }
   variant clientbound-packet {
     config-c-config-add-resource-pack(config-c-config-add-resource-pack),
-    config-c-config-clear-dialog,
-    config-c-code-of-conduct(config-c-code-of-conduct),
     config-c-config-disconnect(config-c-config-disconnect),
     /// Requests a cookie that was previously stored.
     config-c-cookie-request(config-c-cookie-request),
@@ -2526,19 +2267,16 @@ interface java-packets {
     config-c-known-packs(config-c-known-packs),
     config-c-config-ping(config-c-config-ping),
     config-c-plugin-message(config-c-plugin-message),
-    config-c-config-post-effects(config-c-config-post-effects),
     /// Added in 1.20.2
     config-c-registry-data(config-c-registry-data),
     config-c-config-remove-resource-pack(config-c-config-remove-resource-pack),
     config-c-config-reset-chat,
     config-c-config-server-links(config-c-config-server-links),
-    config-c-config-show-dialog(config-c-config-show-dialog),
     /// Stores some arbitrary data on the client, which persists between server transfers.
     /// The Notchian (vanilla) client only accepts cookies of up to 5 KiB in size.
     config-c-store-cookie(config-c-store-cookie),
     config-c-transfer(config-c-transfer),
     config-c-update-tags(config-c-update-tags),
-    login-c-apply-options(login-c-apply-options),
     /// Sent by the server to retrieve a previously stored cookie from the client.
     /// 
     /// This occurs during the login phase, allowing the server to identify
@@ -2570,7 +2308,6 @@ interface java-packets {
     /// non-critical status information like "Now entering: Wilderness" or
     /// mana/stamina counters.
     c-action-bar(c-action-bar),
-    c-add-entity-motion(c-add-entity-motion),
     c-add-resource-pack(c-add-resource-pack),
     c-award-stats(c-award-stats),
     /// Updates the visual "breaking" progress of a block for all clients.
@@ -2625,7 +2362,6 @@ interface java-packets {
     /// network throughput.
     c-chunk-batch-start,
     c-chunks-biomes(c-chunks-biomes),
-    c-play-clear-dialog,
     /// Removes any currently displayed Title or Subtitle from the player's screen.
     /// 
     /// This packet is used to immediately hide titles that are currently in their
@@ -2673,10 +2409,6 @@ interface java-packets {
     /// with specific details about the damage source to ensure the visual feedback
     /// matches the cause.
     c-damage-event(c-damage-event),
-    c-debug-block-value(c-debug-block-value),
-    c-debug-chunk-value(c-debug-chunk-value),
-    c-debug-entity-value(c-debug-entity-value),
-    c-debug-event(c-debug-event),
     c-debug-sample(c-debug-sample),
     c-delete-chat(c-delete-chat),
     /// Forces the client to disconnect from the server while in the "Play" state.
@@ -2702,6 +2434,10 @@ interface java-packets {
     /// This is primarily used for player-driven animations like swinging an arm
     /// or showing damage, but it can apply to other entities as well.
     c-entity-animation(c-entity-animation),
+    /// Plays the swing animation of an entity's hand.
+    /// 
+    /// In 1.21.1 this is an animation of the `animate` packet, as in [`CEntityAnimation`].
+    c-swing-arm(c-swing-arm),
     /// Updates the "Data Tracker" values for an entity.
     /// 
     /// Entity Metadata (or `DataWatchers`) controls persistent visual states that
@@ -2738,10 +2474,6 @@ interface java-packets {
     /// context-specific transitions, such as changing the weather,
     /// altering the player's gamemode, or displaying the credits.
     c-game-event(c-game-event),
-    c-game-rule-values(c-game-rule-values),
-    c-game-test-highlight-pos(c-game-test-highlight-pos),
-    /// Highlights the block targeted by `/test pos` with its structure-relative position.
-    c-game-test-relative-pos(c-game-test-relative-pos),
     /// Rotates an entity's head to a specific yaw.
     /// 
     /// In Minecraft, an entity's "body yaw" and "head yaw" are separate.
@@ -2787,14 +2519,8 @@ interface java-packets {
     /// initializes the player's world view, dimension settings, and local game
     /// rules. Once received, the client begins rendering the world.
     c-login(c-login),
-    /// Warns the client that the server is running low on disk space.
-    /// 
-    /// Added in 26.1. This packet informs the client to display a warning
-    /// overlay/notification about low storage.
-    c-low-disk-space-warning,
     c-map-item-data(c-map-item-data),
     c-merchant-offers(c-merchant-offers),
-    c-move-minecart-along-track(c-move-minecart-along-track),
     c-move-vehicle(c-move-vehicle),
     /// Updates multiple blocks within a single chunk section (or chunk in older versions).
     /// 
@@ -2857,23 +2583,12 @@ interface java-packets {
     /// This packet is typically used when a player leaves the server or becomes invisible
     /// to the recipient (e.g., moving out of tracking range).
     c-remove-player-info(c-remove-player-info),
-    c-player-rotation(c-player-rotation),
     /// Sent by the server to set the client's default spawn point and compass target.
     /// 
     /// This packet updates where the player will respawn upon death (if no bed or anchor is set)
     /// and dictates the coordinates that a compass will point toward.
     c-player-spawn-position(c-player-spawn-position),
-    c-post-effects(c-post-effects),
     c-projectile-power(c-projectile-power),
-    /// Clientbound packet that adds recipes to the client's recipe book.
-    /// `replace = true` means the client replaces its current recipe list.
-    c-recipe-book-add(c-recipe-book-add),
-    c-recipe-book-remove(c-recipe-book-remove),
-    /// Sent by the server to update the player's recipe book open/filter state.
-    /// 
-    /// Wire format: 4 `TypeSettings` pairs (crafting, furnace, `blast_furnace`, smoker),
-    /// each pair is (`is_open`: bool, `is_filtering`: bool).
-    c-recipe-book-settings(c-recipe-book-settings),
     /// Sent by the server to instruct the client to remove (despawn) one or more entities.
     /// 
     /// This is typically sent when an entity leaves the player's tracking range,
@@ -2896,20 +2611,28 @@ interface java-packets {
     c-set-container-content(c-set-container-content),
     c-set-container-property(c-set-container-property),
     c-set-container-slot(c-set-container-slot),
+    /// Sets the item on the player's cursor.
+    /// 
+    /// 1.21.1 has no dedicated packet: vanilla sends a `container_set_slot` packet with container id
+    /// `-1` and slot `-1`. The client ignores the state id for this container.
     c-set-cursor-item(c-set-cursor-item),
     /// Sent by the server to attach (leash) or detach an entity to another entity (e.g. leash knot, player, mob).
     c-set-entity-link(c-set-entity-link),
     c-set-equipment(c-set-equipment),
     c-set-experience(c-set-experience),
     c-set-health(c-set-health),
+    c-set-selected-slot(c-set-selected-slot),
     c-set-passengers(c-set-passengers),
+    /// Sets one slot of the player's own inventory.
+    /// 
+    /// 1.21.1 has no dedicated packet: vanilla sends a `container_set_slot` packet with container id
+    /// `-2` and the inventory slot index. The client ignores the state id for this container.
     c-set-player-inventory(c-set-player-inventory),
     c-set-player-team(c-set-player-team),
     c-set-simulation-distance(c-set-simulation-distance),
     c-update-time(c-update-time),
     c-title-text(c-title-text),
     c-title-animation(c-title-animation),
-    c-play-show-dialog(c-play-show-dialog),
     c-sound-effect(c-sound-effect),
     c-spawn-entity(c-spawn-entity),
     c-start-configuration,
@@ -2924,7 +2647,6 @@ interface java-packets {
     c-take-item-entity(c-take-item-entity),
     /// Only used when teleporting a player's vehicle, this packet is sent to the player.
     c-teleport-entity(c-teleport-entity),
-    c-test-instance-block-status(c-test-instance-block-status),
     c-ticking-state(c-ticking-state),
     c-ticking-step(c-ticking-step),
     c-transfer(c-transfer),
@@ -2942,8 +2664,6 @@ interface java-packets {
     /// This packet is the primary way to manage scoreboard data. In the latest protocol,
     /// it also supports optional custom formatting for how the numeric score is displayed.
     c-update-score(c-update-score),
-    /// Syncs tracked waypoints (`ClientboundTrackedWaypointPacket`) to client.
-    c-waypoint(c-waypoint),
     /// Sent by the server to trigger a specific sound or particle effect at a world location.
     /// 
     /// This is used for a wide variety of effects, from breaking blocks and firework

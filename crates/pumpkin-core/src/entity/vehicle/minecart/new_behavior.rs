@@ -1,11 +1,9 @@
 //! Vanilla `NewMinecartBehavior`: the minecart movement of the `minecart_improvements` feature.
 
-use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 use pumpkin_data::Block;
 use pumpkin_data::block_properties::{PoweredRailLikeProperties, RailShape};
-use pumpkin_protocol::java::client::play::MinecartStep;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::rot_lerp;
 use pumpkin_util::math::vector3::Vector3;
@@ -30,10 +28,7 @@ const PICKUP_INFLATE: f64 = 0.2;
 const PUSH_INFLATE: f64 = 1.0e-7;
 
 /// Vanilla `NewMinecartBehavior` state.
-pub struct NewMinecartBehavior {
-    /// Vanilla `lerpSteps`, sent and cleared by the entity tracker.
-    pub lerp_steps: Mutex<Vec<MinecartStep>>,
-}
+pub struct NewMinecartBehavior;
 
 /// Vanilla `NewMinecartBehavior.TrackIteration`.
 struct TrackIteration {
@@ -48,13 +43,6 @@ impl TrackIteration {
     const fn should_iterate(&self) -> bool {
         self.first_iteration || self.movement_left > EPSILON
     }
-}
-
-/// Vanilla `adjustToRails` `instant`: an instant snap weighs nothing in the client lerp.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Snap {
-    Instant,
-    Lerped,
 }
 
 const fn horizontal(vector: Vector3<f64>) -> Vector3<f64> {
@@ -96,53 +84,26 @@ const fn is_descending(movement: Vector3<f64>, shape: RailShape) -> bool {
 
 impl NewMinecartBehavior {
     pub(super) const fn new() -> Self {
-        Self {
-            lerp_steps: Mutex::new(Vec::new()),
-        }
-    }
-
-    fn push_step(
-        &self,
-        position: Vector3<f64>,
-        movement: Vector3<f64>,
-        rotation: (f32, f32),
-        weight: f32,
-    ) {
-        self.lerp_steps
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(MinecartStep {
-                position,
-                movement,
-                yaw: rotation.0,
-                pitch: rotation.1,
-                weight,
-            });
+        Self
     }
 }
 
 impl AbstractMinecart {
     /// Vanilla `NewMinecartBehavior.tick` (server side).
-    pub(super) fn tick_new(&self, caller: &dyn EntityBase, behavior: &NewMinecartBehavior) {
+    pub(super) fn tick_new(&self, caller: &dyn EntityBase) {
         let entity = &self.vehicle.entity;
         let world = entity.world.load();
         if entity.first_tick.load(Ordering::Relaxed) {
             let (pos, rail) = self.current_rail(&world);
             self.on_rails.store(rail.is_some(), Ordering::Relaxed);
-            self.adjust_to_rails(behavior, pos, rail, Snap::Instant);
+            self.adjust_to_rails(pos, rail);
         }
         self.apply_gravity();
-        self.move_along_track_new(caller, &world, behavior);
+        self.move_along_track_new(caller, &world);
     }
 
     /// Vanilla `NewMinecartBehavior.adjustToRails`.
-    pub(super) fn adjust_to_rails(
-        &self,
-        behavior: &NewMinecartBehavior,
-        pos: BlockPos,
-        rail: Option<Rail>,
-        snap: Snap,
-    ) {
+    pub(super) fn adjust_to_rails(&self, pos: BlockPos, rail: Option<Rail>) {
         let Some(rail) = rail else {
             return;
         };
@@ -205,20 +166,6 @@ impl AbstractMinecart {
         }
 
         self.set_rotation(yaw, pitch);
-        let position = entity.pos.load();
-        let adjust_distance = previous.sub(&position).length();
-        if adjust_distance > 0.0 {
-            let weight = match snap {
-                Snap::Instant => 0.0,
-                Snap::Lerped => adjust_distance as f32,
-            };
-            behavior.push_step(position, entity.velocity.load(), self.rotation(), weight);
-        }
-    }
-
-    fn rotation(&self) -> (f32, f32) {
-        let entity = &self.vehicle.entity;
-        (entity.yaw.load(), entity.pitch.load())
     }
 
     /// Vanilla `NewMinecartBehavior.setRotation`: a near half turn flips the cart instead.
@@ -235,12 +182,7 @@ impl AbstractMinecart {
     }
 
     /// Vanilla `NewMinecartBehavior.moveAlongTrack`.
-    fn move_along_track_new(
-        &self,
-        caller: &dyn EntityBase,
-        world: &World,
-        behavior: &NewMinecartBehavior,
-    ) {
+    fn move_along_track_new(&self, caller: &dyn EntityBase, world: &World) {
         let entity = &self.vehicle.entity;
         let mut iteration = TrackIteration {
             movement_left: 0.0,
@@ -254,7 +196,7 @@ impl AbstractMinecart {
             let (pos, rail) = self.current_rail(world);
             if self.on_rails.load(Ordering::Relaxed) != rail.is_some() {
                 self.on_rails.store(rail.is_some(), Ordering::Relaxed);
-                self.adjust_to_rails(behavior, pos, rail, Snap::Lerped);
+                self.adjust_to_rails(pos, rail);
             }
 
             if let Some(rail) = rail {
@@ -306,15 +248,6 @@ impl AbstractMinecart {
                         rot_lerp(0.2, pitch, 0.0)
                     });
                 }
-                let weight = step_length.min(self.behavior_max_speed()) as f32;
-                behavior.push_step(
-                    step_position,
-                    entity.velocity.load(),
-                    self.rotation(),
-                    weight,
-                );
-            } else if initial.horizontal_length_squared() > 0.0 {
-                behavior.push_step(step_position, entity.velocity.load(), self.rotation(), 1.0);
             }
 
             if step_length > EPSILON || iteration.first_iteration {

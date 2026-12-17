@@ -23,7 +23,6 @@ use pumpkin_data::{BlockDirection, BlockStateId, HorizontalFacingExt, tracked_da
 use pumpkin_inventory::Inventory;
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_protocol::codec::var_int::VarInt;
-use pumpkin_protocol::java::client::play::MinecartStep;
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::block::BlockStateCodec;
@@ -42,7 +41,6 @@ use command_block::CommandBlockMinecart;
 use container::MinecartInventory;
 use furnace::FurnaceMinecart;
 use hopper::HopperMinecart;
-use new_behavior::Snap;
 use rideable::RideableMinecart;
 use spawner::SpawnerMinecart;
 use tnt::TntMinecart;
@@ -254,9 +252,9 @@ impl AbstractMinecart {
     ) -> Self {
         let minecart = Self::new(world, position, kind);
         crate::item::items::spawn_egg::apply_entity_variant(stack, &minecart, player);
-        if let Some(behavior) = minecart.behavior.new_behavior() {
+        if minecart.behavior.new_behavior().is_some() {
             let (pos, rail) = minecart.current_rail(&minecart.vehicle.entity.world.load());
-            minecart.adjust_to_rails(behavior, pos, rail, Snap::Instant);
+            minecart.adjust_to_rails(pos, rail);
         }
         minecart
     }
@@ -590,7 +588,7 @@ impl EntityBase for AbstractMinecart {
         entity.tick_portal(caller);
         match &self.behavior {
             MinecartBehavior::Old => self.tick_old(caller, last_yaw),
-            MinecartBehavior::New(behavior) => self.tick_new(caller, behavior),
+            MinecartBehavior::New(_) => self.tick_new(caller),
         }
         // Lava's ignite, hurt and fall distance halving run in `update_fluid_state`.
         entity.update_fluid_state(caller);
@@ -823,12 +821,6 @@ impl EntityBase for AbstractMinecart {
     fn ignored_block_collisions(&self) -> Option<(BlockPos, Option<BlockPos>)> {
         self.behavior.new_behavior()?;
         self.ignored_collisions()
-    }
-
-    fn minecart_lerp_steps(&self) -> Option<&std::sync::Mutex<Vec<MinecartStep>>> {
-        self.behavior
-            .new_behavior()
-            .map(|behavior| &behavior.lerp_steps)
     }
 
     fn cast_any(&self) -> &dyn std::any::Any {
