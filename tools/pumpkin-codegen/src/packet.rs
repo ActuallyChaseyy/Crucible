@@ -5,9 +5,6 @@ use std::{collections::BTreeMap, fs};
 
 use crate::version::JavaMinecraftVersion;
 
-/// The newest protocol version used as the fallback for unknown versions in `PacketId::to_id`.
-const LATEST_VERSION: JavaMinecraftVersion = JavaMinecraftVersion::V_26_4;
-
 /// Represents the protocol_id object within the JSON.
 #[derive(Deserialize)]
 pub struct PacketInfo {
@@ -94,30 +91,21 @@ fn parse_packets(path: &str, content: &str) -> Packets {
 /// Generates the `TokenStream` for the `PacketId` struct, `CURRENT_MC_VERSION`, and
 /// all `serverbound`/`clientbound` packet ID constants.
 pub(crate) fn build() -> TokenStream {
-    let assets = [(JavaMinecraftVersion::V_26_4, "26_4_packets.json")];
+    let path = "../../assets/packets.json";
+    let content = fs::read_to_string(path).expect("Failed to read packets.json");
+    generate(JavaMinecraftVersion::V_26_4, parse_packets(path, &content))
+}
 
-    // Parse available packet files into a BTreeMap keyed by JavaMinecraftVersion
-    let mut versions = BTreeMap::new();
-    for (ver, file) in assets {
-        let path = "../../assets/packets.json".to_string();
-
-        let content = fs::read_to_string(&path)
-            .unwrap_or_else(|_| panic!("Failed to read packet JSON file: {path}"));
-        let parsed = parse_packets(&path, &content);
-
-        versions.insert(ver, parsed);
-    }
-
-    // Generate PacketId struct definition and impl blocks dynamically based on versions
-    let packet_id_struct = generate_struct(&versions);
-    let serverbound_modules = generate_phase_modules(&versions, true);
-    let clientbound_modules = generate_phase_modules(&versions, false);
+pub(crate) fn generate(version: JavaMinecraftVersion, packets: Packets) -> TokenStream {
+    let packet_id_struct = generate_struct();
+    let serverbound_modules = generate_phase_modules(&packets, true);
+    let clientbound_modules = generate_phase_modules(&packets, false);
 
     quote!(
         use pumpkin_util::version::JavaMinecraftVersion;
 
-        pub const CURRENT_MC_VERSION: JavaMinecraftVersion = #LATEST_VERSION;
-        pub const LOWEST_SUPPORTED_MC_VERSION: JavaMinecraftVersion = #LATEST_VERSION;
+        pub const CURRENT_MC_VERSION: JavaMinecraftVersion = #version;
+        pub const LOWEST_SUPPORTED_MC_VERSION: JavaMinecraftVersion = #version;
 
         #packet_id_struct
 
@@ -133,7 +121,7 @@ pub(crate) fn build() -> TokenStream {
 }
 
 /// Generate the `PacketId` struct and impls.
-fn generate_struct<T>(_versions: &BTreeMap<JavaMinecraftVersion, T>) -> TokenStream {
+fn generate_struct() -> TokenStream {
     quote! {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct PacketId(pub i32);
@@ -173,36 +161,27 @@ fn generate_struct<T>(_versions: &BTreeMap<JavaMinecraftVersion, T>) -> TokenStr
 }
 
 /// Generates modular phase submodules and `PacketId` constants for each phase.
-fn generate_phase_modules(
-    versions: &BTreeMap<JavaMinecraftVersion, Packets>,
-    is_serverbound: bool,
-) -> TokenStream {
-    // phase -> const_name -> (ver -> id)
-    let mut phase_packets =
-        BTreeMap::<String, BTreeMap<String, BTreeMap<&JavaMinecraftVersion, i32>>>::new();
+fn generate_phase_modules(Packets(phases): &Packets, is_serverbound: bool) -> TokenStream {
+    let mut phase_packets = BTreeMap::<String, BTreeMap<String, i32>>::new();
 
-    for (ver, Packets(phases)) in versions {
-        for (phase, phase_data) in phases {
-            let packets = if is_serverbound {
-                &phase_data.serverbound
-            } else {
-                &phase_data.clientbound
-            };
-            let phase_module = if phase == "configuration" {
-                "config"
-            } else {
-                phase.as_str()
-            };
-            for (full_name, info) in packets {
-                let name = full_name.strip_prefix("minecraft:").unwrap_or(full_name);
-                let sanitized_name = name.replace(['/', '-'], "_").to_uppercase();
-                phase_packets
-                    .entry(phase_module.to_string())
-                    .or_default()
-                    .entry(sanitized_name)
-                    .or_default()
-                    .insert(ver, info.protocol_id);
-            }
+    for (phase, phase_data) in phases {
+        let packets = if is_serverbound {
+            &phase_data.serverbound
+        } else {
+            &phase_data.clientbound
+        };
+        let phase_module = if phase == "configuration" {
+            "config"
+        } else {
+            phase.as_str()
+        };
+        for (full_name, info) in packets {
+            let name = full_name.strip_prefix("minecraft:").unwrap_or(full_name);
+            let sanitized_name = name.replace(['/', '-'], "_").to_uppercase();
+            phase_packets
+                .entry(phase_module.to_string())
+                .or_default()
+                .insert(sanitized_name, info.protocol_id);
         }
     }
 
@@ -257,6 +236,7 @@ fn generate_phase_modules(
             vec![
                 ("LOGIN_SUCCESS", "LOGIN_FINISHED"),
                 ("GAME_PROFILE", "LOGIN_FINISHED"),
+                ("LOGIN_FINISHED", "GAME_PROFILE"),
                 ("SET_COMPRESSION", "LOGIN_COMPRESSION"),
                 ("LOGIN_DISCONNECT", "LOGIN_DISCONNECT"),
                 ("ENCRYPTION_REQUEST", "HELLO"),
@@ -359,8 +339,7 @@ fn generate_phase_modules(
         let empty_map = BTreeMap::new();
         let packets_in_phase = phase_packets.get(phase_name).unwrap_or(&empty_map);
 
-        for (name, values) in packets_in_phase {
-            let id = values.get(&LATEST_VERSION).copied().unwrap_or(-1);
+        for (name, &id) in packets_in_phase {
             let const_name = format_ident!("{}", name);
             consts_ts.extend(quote! {
                 pub const #const_name: super::super::PacketId = super::super::PacketId(#id);

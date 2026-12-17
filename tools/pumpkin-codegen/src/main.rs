@@ -133,6 +133,15 @@ fn asset_path(path: &str) -> std::path::PathBuf {
 /// Entry point for the code generator. Runs all registered builder functions in parallel
 /// and writes their output to [`OUT_DIR`].
 pub fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--stage-1.21.1")) {
+        let dir = args
+            .next()
+            .expect("Expected the staged Minecraft 1.21.1 directory");
+        assert!(args.next().is_none(), "Expected only the staging directory");
+        generate_staged(Path::new(&dir));
+        return;
+    }
     let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     std::env::set_current_dir(manifest_dir).expect("Failed to set current dir to manifest dir");
 
@@ -288,18 +297,45 @@ pub fn main() {
     build_functions.par_iter().for_each(|(build_fn, file)| {
         println!("Parsing {}", file);
 
-        let raw_code = build_fn().to_string();
-
-        let header = "/* This file is generated. Do not edit manually. */\n";
-
-        let final_code = format_code(&raw_code).map_or_else(
-            |_| format!("{header}{raw_code}"),
-            |formatted| format!("{header}{formatted}"),
-        );
-
-        write_generated_file(&final_code, file);
+        write_generated_file(&generated_source(build_fn()), file);
     });
     println!("Done")
+}
+
+fn generated_source(tokens: TokenStream) -> String {
+    let raw = tokens.to_string();
+    let code = format_code(&raw).unwrap_or(raw);
+    format!("/* This file is generated. Do not edit manually. */\n{code}")
+}
+
+fn generate_staged(dir: &Path) {
+    let metadata = game_version::read(&dir.join("game_version.json"));
+    assert_eq!(metadata.id, "1.21.1");
+    assert_eq!(
+        metadata.protocol_version,
+        pumpkin_util::version::JavaMinecraftVersion::V_1_21.protocol_version() as i32
+    );
+    let report =
+        fs::read_to_string(dir.join("reports/packets.json")).expect("Missing packet report");
+    let packets: packet::Packets =
+        serde_json::from_str(&report).expect("Invalid vanilla packet report");
+    for phase in ["handshake", "status", "login", "configuration", "play"] {
+        assert!(
+            packets.0.contains_key(phase),
+            "Missing packet phase: {phase}"
+        );
+    }
+    let output = dir.join("generated");
+    fs::create_dir_all(&output).expect("Cannot create staging output");
+    for (file, tokens) in [
+        ("game_version.rs", game_version::generate(metadata)),
+        (
+            "packet.rs",
+            packet::generate(version::JavaMinecraftVersion::V_1_21, packets),
+        ),
+    ] {
+        fs::write(output.join(file), generated_source(tokens)).expect("Cannot write staged source");
+    }
 }
 
 /// Converts a slice of strings into a `TokenStream` of PascalCase enum variants.
