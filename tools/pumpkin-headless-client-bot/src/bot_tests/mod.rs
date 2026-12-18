@@ -1,5 +1,6 @@
 mod attack_event;
 mod embedded_stop;
+mod inventory_block_interaction;
 mod login_and_movement;
 mod peaceful_despawn;
 mod status_ping;
@@ -16,8 +17,16 @@ pub async fn run_bot_tests(
 ) -> Result<(), String> {
     status_ping::run_bot_status_ping_test(addr, summary_lines).await?;
 
-    let (mut bot1, bot2) =
+    let (mut bot1, mut bot2) =
         login_and_movement::run_login_and_movement_tests(server, addr, summary_lines).await?;
+
+    inventory_block_interaction::run_inventory_block_interaction_tests(
+        server,
+        &mut bot1,
+        &mut bot2,
+        summary_lines,
+    )
+    .await?;
 
     // Use this isolated server to control the clock and difficulty without affecting
     // other GameTests sharing a world.

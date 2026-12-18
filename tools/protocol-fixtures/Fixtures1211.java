@@ -3,6 +3,7 @@ import com.mojang.authlib.properties.Property;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -88,6 +89,12 @@ class Fixtures1211 {
         emit("login_custom_query", aiv.d,
             new aip(7, new Query(akr.a("crucible", "handshake"), new byte[] {9, 8, 7})));
 
+        // Play (serverbound). Changed slots and the carried item are full ItemStacks in 1.21.1.
+        var changedSlots = new Int2ObjectOpenHashMap<cuq>();
+        changedSlots.put(0, new cuq(cut.b, 2));
+        emitPacketCodec("container_click_changed_stack", 14, agx.a,
+            new agx(1, 2, 0, 0, cqe.a, cuq.l, changedSlots));
+
         // Compressed framing, as the vanilla pipeline writes it: CompressionEncoder, then the
         // Varint21 length prefixer. Threshold 256 puts the first below and the second above it.
         var small = encodeBody(aiv.d, new aiq(unsigned, true));
@@ -123,6 +130,19 @@ class Fixtures1211 {
 
     static void emit(String name, Object protocol, Object packet) {
         OUT.put(name, hex(encodeBody(protocol, packet)));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static void emitPacketCodec(String name, int packetId, Object codec, Object packet) {
+        var registryAccess = ka.a(lt.aA).d();
+        var buf = new wk(Unpooled.buffer(), registryAccess);
+        ((yx) codec).encode(buf, packet);
+        var body = new byte[buf.readableBytes()];
+        buf.readBytes(body);
+        var result = new byte[body.length + 1];
+        result[0] = (byte) packetId;
+        System.arraycopy(body, 0, result, 1, body.length);
+        OUT.put(name, hex(result));
     }
 
     static void frame(String name, int threshold, byte[] body) {
