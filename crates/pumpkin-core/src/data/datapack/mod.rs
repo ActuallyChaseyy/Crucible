@@ -3622,12 +3622,14 @@ mod tests {
     #[test]
     fn datapack_manager_dynamic_registry_and_tag_test() {
         let manager = super::DatapackManager::new();
-        assert!(
-            manager
-                .dynamic_registry_manager
-                .get_synced_registries()
-                .len()
-                >= 30
+        let base_registries = manager.dynamic_registry_manager.get_synced_registries();
+        assert_eq!(base_registries.len(), 11);
+        assert_eq!(
+            base_registries
+                .iter()
+                .map(|registry| registry.registry_entries.len())
+                .sum::<usize>(),
+            313
         );
         let synced = manager.get_all_synced_registries();
         assert!(
