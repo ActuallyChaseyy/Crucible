@@ -146,18 +146,15 @@ pub fn main() {
     std::env::set_current_dir(manifest_dir).expect("Failed to set current dir to manifest dir");
 
     let mc_data_dir = std::path::Path::new("../../assets/datapack/data/minecraft");
-    if !mc_data_dir.is_dir() {
-        println!(
-            "Vanilla datapack missing. Triggering pumpkin-data build script to download it..."
-        );
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-        let status = Command::new(cargo)
-            .args(["check", "-p", "pumpkin-data"])
-            .status()
-            .expect("Failed to run cargo check -p pumpkin-data");
-        assert!(
-            status.success(),
-            "Failed to download and extract vanilla datapack"
+    let marker = std::path::Path::new("../../assets/datapack/.pumpkin-source.json");
+    if !mc_data_dir.is_dir()
+        || !fs::read_to_string(marker).is_ok_and(|contents| {
+            contents.contains(r#""minecraft_version":"1.21.1""#)
+                && contents.contains(r#""server_sha256":"e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb""#)
+        })
+    {
+        panic!(
+            "Verified Minecraft 1.21.1 datapack is missing. Run `cargo check --locked -p pumpkin-data` first."
         );
     }
 

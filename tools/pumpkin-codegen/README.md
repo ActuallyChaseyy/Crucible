@@ -1,13 +1,34 @@
 # Staging Minecraft 1.21.1 data
 
-Use Python 3.11 or later, Java 21 and the workspace Rust toolchain. From the repository root, choose a new output directory and run
+Use Python 3.11 or later, Java 21 and the workspace Rust toolchain. Native asset installation and code generation use the same pinned Minecraft 1.21.1 server bundler. From a clean checkout, run this repeatable sequence from the repository root:
+
+```sh
+# Remove only the ignored native datapack and clear the versioned external cache.
+rm -rf assets/datapack
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/Crucible/vanilla/1.21.1"
+
+# This is the authoritative build entry point. It downloads or verifies the
+# pinned 1.21.1 bundler, validates its hashes and version.json, and installs
+# assets/datapack/.pumpkin-source.json.
+cargo check --locked -p pumpkin-data
+
+# Generate the native data only after the verified marker exists.
+cargo run --locked -p pumpkin-codegen
+```
+
+On Windows PowerShell, use `Remove-Item -Recurse -Force assets/datapack` and
+`Remove-Item -Recurse -Force "$env:LOCALAPPDATA/Crucible/vanilla/1.21.1"` for the
+two cleanup commands. The build fails if `PUMPKIN_MINECRAFT_SERVER_JAR` is set
+to a missing or non-pinned jar; it never falls back to another version.
+
+To stage isolated 1.21.1 output, choose a new output directory and run:
 
 ```sh
 python tools/pumpkin-codegen/stage_1_21_1.py target/mc-1.21.1
 cargo run --locked -p pumpkin-codegen -- --stage-1.21.1 target/mc-1.21.1
 ```
 
-The first command verifies the official server bundler against a pinned SHA-256 before running Mojang's report generator. It extracts the vanilla datapack and writes the reports and release metadata. For offline use, pass `--server-jar PATH` to the Python command or reuse the verified jar in the user cache under `Crucible/vanilla/1.21.1`. Each extraction needs a fresh output directory so stale files cannot survive a version change.
+The staging command verifies the same official server bundler against its pinned SHA-256 before running Mojang's report generator. It extracts the vanilla datapack and writes the reports and release metadata. For offline use, pass `--server-jar PATH` to the Python command or reuse the verified jar in the user cache under `Crucible/vanilla/1.21.1`. Each extraction needs a fresh output directory so stale files cannot survive a version change.
 
 The second command writes Rust modules for packets, release metadata, synchronised registries, brewing, potions, items, blocks and entity types (`item.rs`, `block.rs`, `entity_type.rs`) inside the chosen directory. Repeat it after generator changes. Protocol 767 uses the shared Rust variant `V_1_21` and the release metadata identifies 1.21.1.
 
