@@ -295,6 +295,11 @@ pub mod bedrock_voxel_shape;
 #[path = "generated/tag.rs"]
 pub mod tag;
 
+#[cfg(feature = "tag")]
+#[rustfmt::skip]
+#[path = "generated/tag_767.rs"]
+pub mod tag_767;
+
 #[cfg(feature = "noise_router")]
 #[rustfmt::skip]
 #[path = "generated/noise_router.rs"]
@@ -568,6 +573,92 @@ mod block_transformer_tests {
             )
             .unwrap();
         assert_eq!(result.target_block.id, Block::FARMLAND.id);
+    }
+}
+
+#[cfg(test)]
+mod network_tag_tests {
+    use crate::tag_767::NETWORK_TAGS;
+
+    #[test]
+    fn protocol_767_does_not_receive_later_registry_tags() {
+        let registry_names: Vec<_> = NETWORK_TAGS.iter().map(|(name, _)| *name).collect();
+
+        assert_eq!(
+            registry_names,
+            [
+                "minecraft:banner_pattern",
+                "minecraft:block",
+                "minecraft:cat_variant",
+                "minecraft:damage_type",
+                "minecraft:enchantment",
+                "minecraft:entity_type",
+                "minecraft:fluid",
+                "minecraft:game_event",
+                "minecraft:instrument",
+                "minecraft:item",
+                "minecraft:painting_variant",
+                "minecraft:point_of_interest_type",
+                "minecraft:potion",
+                "minecraft:worldgen/biome",
+            ]
+        );
+
+        let registry_counts = [
+            ("minecraft:banner_pattern", 43),
+            ("minecraft:block", 1060),
+            ("minecraft:cat_variant", 11),
+            ("minecraft:damage_type", 47),
+            ("minecraft:enchantment", 42),
+            ("minecraft:entity_type", 130),
+            ("minecraft:fluid", 5),
+            ("minecraft:game_event", 60),
+            ("minecraft:instrument", 8),
+            ("minecraft:item", 1333),
+            ("minecraft:painting_variant", 50),
+            ("minecraft:point_of_interest_type", 20),
+            ("minecraft:potion", 46),
+            ("minecraft:worldgen/biome", 64),
+        ];
+        let vanilla_ids: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../assets/protocol_767_registry_ids.json"
+        ))
+        .unwrap();
+        let vanilla_registries = vanilla_ids.get("registries").unwrap();
+
+        for ((registry_name, tags), (expected_name, entry_count)) in
+            NETWORK_TAGS.iter().zip(registry_counts)
+        {
+            assert_eq!(*registry_name, expected_name);
+            for (tag_name, tag) in tags.entries() {
+                let (values, tag_ids) = **tag;
+                assert_eq!(
+                    values.len(),
+                    tag_ids.len(),
+                    "{registry_name} tag {tag_name}"
+                );
+                assert!(
+                    tag_ids.iter().all(|id| usize::from(*id) < entry_count),
+                    "{registry_name} tag {tag_name} contains an out-of-range entry id"
+                );
+
+                let Some(ids) = vanilla_registries.get(*registry_name) else {
+                    continue;
+                };
+                for (name, id) in values.iter().zip(tag_ids.iter()) {
+                    let full_name = if name.contains(':') {
+                        (*name).to_owned()
+                    } else {
+                        format!("minecraft:{name}")
+                    };
+                    assert_eq!(
+                        ids.get(&full_name).and_then(serde_json::Value::as_u64),
+                        Some(u64::from(*id)),
+                        "{registry_name} tag {tag_name} entry {full_name}"
+                    );
+                }
+            }
+        }
     }
 }
 

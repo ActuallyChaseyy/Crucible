@@ -211,6 +211,7 @@ pub fn main() {
         (fluid::build, "fluid.rs"),
         (entity_status::build, "entity_status.rs"),
         (tag::build, "tag.rs"),
+        (tag::build_protocol_767, "tag_767.rs"),
         (noise_router::build, "noise_router.rs"),
         (villager::build, "villager.rs"),
         (

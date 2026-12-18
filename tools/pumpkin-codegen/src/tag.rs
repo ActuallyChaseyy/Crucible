@@ -62,6 +62,19 @@ impl ToTokens for EnumCreator {
                 quote! { Self::#variant_name => false }
             });
 
+        let versioned_arms = [
+            ("block_sound_set", "V_1_21_4"),
+            ("timeline", "V_1_21_4"),
+            ("dialog", "V_1_21_6"),
+        ]
+        .into_iter()
+        .filter(|(key, _)| self.values.contains(*key))
+        .map(|(key, version)| {
+            let variant_name = format_ident!("{}", key.to_pascal_case());
+            let version = format_ident!("{version}");
+            quote! { Self::#variant_name => _version >= JavaMinecraftVersion::#version }
+        });
+
         let from_string_arms = self.values.iter().map(|v| {
             let variant_name = format_ident!("{}", v.to_pascal_case());
             quote! { #v => Some(Self::#variant_name) }
@@ -97,7 +110,10 @@ impl ToTokens for EnumCreator {
 
                 #[must_use]
                 pub const fn is_valid_for_version(&self, _version: JavaMinecraftVersion) -> bool {
-                    self.is_network_synced()
+                    match self {
+                        #(#versioned_arms,)*
+                        _ => self.is_network_synced(),
+                    }
                 }
 
                 #[must_use]
@@ -569,5 +585,89 @@ pub(crate) fn build() -> TokenStream {
                 })
             }
         }
+    }
+}
+
+pub(crate) fn build_protocol_767() -> TokenStream {
+    #[derive(serde::Deserialize)]
+    struct ProtocolRegistryIds {
+        registries: BTreeMap<String, BTreeMap<String, u16>>,
+    }
+
+    let datapack_data_dir = std::path::Path::new("../../assets/datapack/data");
+    let tags = load_datapack_tags(datapack_data_dir);
+    let protocol_registry_ids: ProtocolRegistryIds = serde_json::from_str(
+        &fs::read_to_string("../../assets/protocol_767_registry_ids.json")
+            .expect("Failed to read protocol_767_registry_ids.json"),
+    )
+    .expect("Failed to parse protocol_767_registry_ids.json");
+
+    let mut registry_id_maps = BTreeMap::new();
+    for key in tags.keys() {
+        let registry_dir = std::path::Path::new("../../assets/datapack/data/minecraft").join(key);
+        if !protocol_registry_ids
+            .registries
+            .contains_key(&format!("minecraft:{key}"))
+        {
+            registry_id_maps.insert(key.clone(), load_datapack_registry_ids(&registry_dir));
+        }
+    }
+
+    let mut tag_maps = Vec::new();
+    let mut network_tags = Vec::new();
+    for (key, tag_map) in tags {
+        if key == "villager_trade" || (key.starts_with("worldgen/") && key != "worldgen/biome") {
+            continue;
+        }
+        let map_name = format_ident!("TAGS_{}", key.replace(['/', '.', '-'], "_").to_uppercase());
+        let registry_name = format!("minecraft:{key}");
+        let mut entries = Vec::new();
+        for (tag_name, values) in tag_map {
+            if !tag_name.starts_with("minecraft:") {
+                continue;
+            }
+            let protocol_ids = protocol_registry_ids.registries.get(&registry_name);
+            let ids: Vec<u16> = values
+                .iter()
+                .filter_map(|name| {
+                    let full_name = if name.contains(':') {
+                        name.clone()
+                    } else {
+                        format!("minecraft:{name}")
+                    };
+                    if let Some(protocol_ids) = protocol_ids {
+                        protocol_ids.get(&full_name).copied()
+                    } else {
+                        registry_id_maps
+                            .get(&key)
+                            .and_then(|registry_ids| registry_ids.get(name).copied())
+                    }
+                })
+                .collect();
+            assert_eq!(
+                values.len(),
+                ids.len(),
+                "Protocol 767 registry {registry_name} is missing an entry id for tag {tag_name}"
+            );
+            entries.push(quote! {
+                #tag_name => &(&[#(#values),*], &[#(#ids),*])
+            });
+        }
+        tag_maps.push(quote! {
+            static #map_name: phf::Map<&'static str, &'static Tag> = phf::phf_map! {
+                #(#entries),*
+            };
+        });
+        network_tags.push(quote! { (#registry_name, &#map_name) });
+    }
+
+    quote! {
+        use crate::tag::Tag;
+
+        pub type RegistryTags = phf::Map<&'static str, &'static Tag>;
+
+        #(#tag_maps)*
+
+        pub const NETWORK_TAGS: &[(&str, &RegistryTags)] = &[#(#network_tags),*];
     }
 }
