@@ -1485,9 +1485,14 @@ mod tests {
         use crate::biome::custom;
         use crate::chunk::palette::BiomePalette;
 
+        // The test exercises the pump format, which is no longer the default storage.
+        let config = LevelConfig {
+            chunk: pumpkin_config::chunk::ChunkConfig::Pump,
+            ..LevelConfig::default()
+        };
         let folder = TempDir::new().unwrap();
         let level = Level::from_root_folder(
-            &LevelConfig::default(),
+            &config,
             folder.path().to_path_buf(),
             0,
             Dimension::OVERWORLD,
