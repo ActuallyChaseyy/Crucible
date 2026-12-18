@@ -549,20 +549,10 @@ fn world_gen_settings_payload(mut compound: &NbtCompound) -> Option<&NbtCompound
     }
 }
 
-pub fn write_world_gen_settings(
-    level_folder: &Path,
-    settings: &WorldGenSettings,
-    data_version: i32,
-) -> Result<(), WorldInfoError> {
-    let dir = ensure_minecraft_data_dir(level_folder)?;
-    let path = dir.join("world_gen_settings.dat");
-    let file = File::create(&path)?;
-    let mut inner = NbtCompound::new();
-    inner.put_int("DataVersion", data_version);
-    inner.put_long("seed", settings.seed);
-    inner.put_bool("generate_structures", true);
-    inner.put_bool("bonus_chest", false);
-
+/// The `dimensions` compound shared by `world_gen_settings.dat` and the 1.21.1 `level.dat`
+/// `Data.WorldGenSettings` tag.
+#[must_use]
+pub fn world_gen_dimensions_to_nbt(settings: &WorldGenSettings) -> NbtCompound {
     let mut dims_comp = NbtCompound::new();
     for (dim_name, dim) in &settings.dimensions {
         let mut dim_comp = NbtCompound::new();
@@ -600,7 +590,24 @@ pub fn write_world_gen_settings(
         dim_comp.put_compound("generator", gen_comp);
         dims_comp.put_compound(dim_name, dim_comp);
     }
-    inner.put_compound("dimensions", dims_comp);
+    dims_comp
+}
+
+pub fn write_world_gen_settings(
+    level_folder: &Path,
+    settings: &WorldGenSettings,
+    data_version: i32,
+) -> Result<(), WorldInfoError> {
+    let dir = ensure_minecraft_data_dir(level_folder)?;
+    let path = dir.join("world_gen_settings.dat");
+    let file = File::create(&path)?;
+    let mut inner = NbtCompound::new();
+    inner.put_int("DataVersion", data_version);
+    inner.put_long("seed", settings.seed);
+    inner.put_bool("generate_structures", true);
+    inner.put_bool("bonus_chest", false);
+
+    inner.put_compound("dimensions", world_gen_dimensions_to_nbt(settings));
 
     let mut root = NbtCompound::new();
     root.put_compound("data", inner);

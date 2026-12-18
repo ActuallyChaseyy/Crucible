@@ -301,14 +301,20 @@ impl Server {
         let defaultgamemode = std::sync::Mutex::new(DefaultGamemode {
             gamemode: basic_config.default_gamemode,
         });
-        let players_dir = world_path.join("players");
+        // Minecraft 1.21.1 stores player files in `playerdata` and `advancements` directly under
+        // the world. Vanilla 1.21.1 refuses a world that still has a `players` directory.
+        if let Err(err) =
+            pumpkin_world::data::player_data::migrate_legacy_player_directories(&world_path)
+        {
+            error!("Failed to move player data out of the 26.x `players` directory: {err}");
+        }
         let player_data_storage = ServerPlayerData::new(
-            players_dir.join("data"),
+            world_path.join("playerdata"),
             Duration::from_secs(advanced_config.player_data.save_player_cron_interval),
             advanced_config.player_data.save_player_data,
         );
         let advancement_manager = Arc::new(AdvancementManager::new(
-            players_dir.clone(),
+            world_path.clone(),
             advanced_config.advancement.enabled,
             advanced_config.advancement.save_advancements,
         ));
@@ -2107,7 +2113,7 @@ mod worldgen_tests {
                         ))
                     },
                 )?;
-                let alias = "maps/arena/dimensions/minecraft/overworld";
+                let alias = "maps/./arena";
                 let existing = server.create_world(alias.into(), dimension.clone());
                 assert!(Arc::ptr_eq(&existing, &nested));
                 let mut built = false;

@@ -315,7 +315,14 @@ impl Level {
         ))
     }
 
-    /// Resolves the actual storage directory, including pre-26.2 layouts.
+    /// Resolves the storage directory of a dimension.
+    ///
+    /// Minecraft 1.21.1 keeps the overworld in the world root and the other vanilla dimensions
+    /// in `DIM-1` and `DIM1`; it never reads `dimensions/<namespace>/<name>`. A world with no
+    /// storage yet therefore gets the 1.21.1 layout, so vanilla 1.21.1 can open it. A
+    /// `dimensions/...` folder that already exists (a save written by an earlier Crucible build)
+    /// keeps being used, so those saves are not orphaned. Dimensions without a 1.21.1 location
+    /// always use `dimensions/<namespace>/<name>`.
     #[must_use]
     pub fn dimension_folder(root_folder: &std::path::Path, dimension: &Dimension) -> PathBuf {
         let (namespace, name) = match dimension.minecraft_name.split_once(':') {
@@ -323,23 +330,15 @@ impl Level {
             None => ("minecraft", dimension.minecraft_name),
         };
 
-        // 26.2 canonical layout: root_folder/dimensions/<namespace>/<name>
         let canonical_dim_folder = root_folder.join("dimensions").join(namespace).join(name);
-
-        // Check if canonical 26.2 folder exists, or fall back to pre-26.2 legacy folders
         if canonical_dim_folder.exists() {
-            canonical_dim_folder
-        } else if dimension.minecraft_name == Dimension::OVERWORLD.minecraft_name
-            && root_folder.join("region").exists()
-        {
+            return canonical_dim_folder;
+        }
+        if dimension.minecraft_name == Dimension::OVERWORLD.minecraft_name {
             root_folder.to_path_buf()
-        } else if dimension.minecraft_name == Dimension::THE_NETHER.minecraft_name
-            && root_folder.join("DIM-1").join("region").exists()
-        {
+        } else if dimension.minecraft_name == Dimension::THE_NETHER.minecraft_name {
             root_folder.join("DIM-1")
-        } else if dimension.minecraft_name == Dimension::THE_END.minecraft_name
-            && root_folder.join("DIM1").join("region").exists()
-        {
+        } else if dimension.minecraft_name == Dimension::THE_END.minecraft_name {
             root_folder.join("DIM1")
         } else {
             canonical_dim_folder
@@ -1550,38 +1549,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn dimension_paths_26_2() {
+    async fn new_world_uses_the_1_21_1_dimension_layout() {
         let temp_dir = TempDir::new().unwrap();
         let root = temp_dir.path().to_path_buf();
         let config = LevelConfig::default();
 
-        let overworld_level =
+        let overworld =
             Level::from_root_folder(&config, root.clone(), 0, Dimension::OVERWORLD).unwrap();
-        assert_eq!(
-            overworld_level.level_folder.dim_folder,
-            root.join("dimensions").join("minecraft").join("overworld")
-        );
-        assert_eq!(
-            overworld_level.level_folder.region_folder,
-            root.join("dimensions")
-                .join("minecraft")
-                .join("overworld")
-                .join("region")
-        );
-
-        let nether_level =
+        assert_eq!(overworld.level_folder.dim_folder, root);
+        assert_eq!(overworld.level_folder.region_folder, root.join("region"));
+        let nether =
             Level::from_root_folder(&config, root.clone(), 0, Dimension::THE_NETHER).unwrap();
-        assert_eq!(
-            nether_level.level_folder.dim_folder,
-            root.join("dimensions").join("minecraft").join("the_nether")
-        );
+        assert_eq!(nether.level_folder.dim_folder, root.join("DIM-1"));
+        let end = Level::from_root_folder(&config, root.clone(), 0, Dimension::THE_END).unwrap();
+        assert_eq!(end.level_folder.dim_folder, root.join("DIM1"));
+    }
 
-        let end_level =
-            Level::from_root_folder(&config, root.clone(), 0, Dimension::THE_END).unwrap();
-        assert_eq!(
-            end_level.level_folder.dim_folder,
-            root.join("dimensions").join("minecraft").join("the_end")
-        );
+    #[tokio::test]
+    async fn existing_26_2_dimension_folders_are_still_used() {
+        let temp_dir = TempDir::new().unwrap();
+        let root = temp_dir.path().to_path_buf();
+        let config = LevelConfig::default();
+        let canonical = |name: &str| root.join("dimensions").join("minecraft").join(name);
+        for name in ["overworld", "the_nether", "the_end"] {
+            std::fs::create_dir_all(canonical(name).join("region")).unwrap();
+        }
+
+        let overworld =
+            Level::from_root_folder(&config, root.clone(), 0, Dimension::OVERWORLD).unwrap();
+        assert_eq!(overworld.level_folder.dim_folder, canonical("overworld"));
+        let nether =
+            Level::from_root_folder(&config, root.clone(), 0, Dimension::THE_NETHER).unwrap();
+        assert_eq!(nether.level_folder.dim_folder, canonical("the_nether"));
+        let end = Level::from_root_folder(&config, root.clone(), 0, Dimension::THE_END).unwrap();
+        assert_eq!(end.level_folder.dim_folder, canonical("the_end"));
     }
 
     #[tokio::test]
