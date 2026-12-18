@@ -88,13 +88,39 @@ impl ClientPacket for CPlayerPosition {
                 // Teleport confirmation ID added in 1.9
                 write.write_var_int(&self.teleport_id)?;
             }
-            if *version >= JavaMinecraftVersion::V_1_17
+            if *version >= JavaMinecraftVersion::V_1_20_2 {
+                // Dismount-vehicle flag added in 1.20.2.
+                write.write_bool(false)?;
+            } else if *version >= JavaMinecraftVersion::V_1_17
                 && *version <= JavaMinecraftVersion::V_1_19_3
             {
                 write.write_bool(false)?;
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn player_position_1_21_1_includes_dismount_vehicle_flag() {
+        let packet = CPlayerPosition::new(
+            VarInt(7),
+            Vector3::new(1.0, 2.0, 3.0),
+            Vector3::new(0.0, 0.0, 0.0),
+            4.0,
+            5.0,
+            Vec::new(),
+        );
+        let mut body = Vec::new();
+        packet
+            .write_packet_data(&mut body, &JavaMinecraftVersion::V_1_21)
+            .expect("packet encodes");
+
+        assert_eq!(&body[32..], &[0, 7, 0]);
     }
 }
 

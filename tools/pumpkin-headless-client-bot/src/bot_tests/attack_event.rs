@@ -12,10 +12,8 @@ use pumpkin_core::{
     server::Server,
 };
 use pumpkin_data::entity::EntityType;
-use pumpkin_protocol::{
-    codec::var_int::VarInt,
-    java::server::play::{ActionType, SAttack},
-};
+use pumpkin_protocol::codec::var_int::VarInt;
+use pumpkin_protocol::java::server::play::{ActionType, SInteract};
 
 use crate::bot::{HeadlessBot, MAX_POLL_TICKS};
 
@@ -71,8 +69,12 @@ pub async fn run_attack_event_test(
             None,
         );
 
-    bot.send_packet(&SAttack {
+    bot.send_packet(&SInteract {
         entity_id: VarInt(target_id),
+        r#type: VarInt(ActionType::Attack as i32),
+        target_position: None,
+        hand: None,
+        sneaking: false,
     })
     .await?;
     for _ in 0..MAX_POLL_TICKS {

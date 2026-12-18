@@ -30,7 +30,8 @@ use std::sync::{Arc, RwLock};
 use tracing::{info, warn};
 
 use pumpkin_data::damage::DamageType;
-use pumpkin_data::registry::RegistryEntryData;
+use pumpkin_data::packet::CURRENT_MC_VERSION;
+use pumpkin_data::registry::{Registry, RegistryEntryData};
 use pumpkin_nbt::tag::NbtTag;
 use pumpkin_nbt::{NbtCompound, nbt_compress::read_gzip_compound_tag};
 use pumpkin_protocol::codec::recipe::DynamicRecipe;
@@ -932,6 +933,15 @@ impl DatapackManager {
         let mut registries = self
             .dynamic_registry_manager
             .get_synced_registries_for_client();
+        let vanilla_registry_ids: Vec<_> = Registry::get_synced(CURRENT_MC_VERSION)
+            .into_iter()
+            .map(|registry| registry.registry_id)
+            .collect();
+        registries.retain(|registry| {
+            vanilla_registry_ids
+                .iter()
+                .any(|registry_id| registry_id == &registry.registry_id)
+        });
         if let Some(test_instances) = registries
             .iter_mut()
             .find(|registry| registry.registry_id == "minecraft:test_instance")
@@ -3632,6 +3642,14 @@ mod tests {
             313
         );
         let synced = manager.get_all_synced_registries();
+        assert_eq!(synced.len(), 11);
+        assert_eq!(
+            synced
+                .iter()
+                .map(|registry| registry.registry_entries.len())
+                .sum::<usize>(),
+            313
+        );
         assert!(
             synced
                 .iter()
