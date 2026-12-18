@@ -5,7 +5,7 @@ use pumpkin_data::{
     block_properties::{has_random_ticks, is_air, is_liquid},
     fluid::Fluid,
 };
-use pumpkin_util::encompassing_bits;
+use pumpkin_util::{encompassing_bits, version::JavaMinecraftVersion};
 use tracing::warn;
 
 use super::format::{ChunkSectionBiomes, ChunkSectionBlockStates};
@@ -835,6 +835,23 @@ impl BlockPalette {
 
     #[must_use]
     pub fn convert_network(&self) -> NetworkSerialization<u16> {
+        self.convert_network_with_direct_bits(BLOCK_NETWORK_MAX_BITS)
+    }
+
+    #[must_use]
+    pub fn convert_network_for_version(
+        &self,
+        version: JavaMinecraftVersion,
+    ) -> NetworkSerialization<u16> {
+        let direct_bits = if version == JavaMinecraftVersion::V_1_21 {
+            15
+        } else {
+            BLOCK_NETWORK_MAX_BITS
+        };
+        self.convert_network_with_direct_bits(direct_bits)
+    }
+
+    fn convert_network_with_direct_bits(&self, direct_bits: u8) -> NetworkSerialization<u16> {
         match self {
             Self::Homogeneous(registry_id) => NetworkSerialization {
                 bits_per_entry: 0,
@@ -844,7 +861,7 @@ impl BlockPalette {
             Self::Heterogeneous(data) => {
                 let raw_bits_per_entry = encompassing_bits(data.counts.len());
                 if raw_bits_per_entry > BLOCK_NETWORK_MAX_MAP_BITS {
-                    let bits_per_entry = BLOCK_NETWORK_MAX_BITS;
+                    let bits_per_entry = direct_bits;
                     let values_per_i64 = 64 / bits_per_entry;
                     let mut packed_data =
                         Vec::with_capacity(Self::VOLUME.div_ceil(values_per_i64 as usize));
@@ -1348,21 +1365,84 @@ pub type SectionBiomePalette = PalettedContainer<u8, 16>;
 impl SectionBiomePalette {
     #[must_use]
     pub fn convert_network(&self) -> NetworkSerialization<u8> {
-        match self {
-            Self::Homogeneous(registry_id) => NetworkSerialization {
-                bits_per_entry: 0,
-                palette: NetworkPalette::Single(*registry_id),
-                packed_data: Box::new([]),
-            },
-            Self::Heterogeneous(data) => {
-                let bits_per_entry = encompassing_bits(data.counts.len());
-                let (palette, packed_data) = self.to_palette_and_packed_data(bits_per_entry);
-                NetworkSerialization {
-                    bits_per_entry,
-                    palette: NetworkPalette::Indirect(palette),
-                    packed_data,
+        self.convert_network_with_direct_bits(VANILLA_BIOME_BITS)
+    }
+
+    pub fn convert_network_for_version(
+        &self,
+        version: JavaMinecraftVersion,
+    ) -> Result<NetworkSerialization<u8>, &'static str> {
+        let direct_bits = if version == JavaMinecraftVersion::V_1_21 {
+            let registry = pumpkin_data::registry::REGISTRY_V_1_21
+                .iter()
+                .find(|registry| registry.registry_id == "worldgen/biome")
+                .ok_or("1.21.1 biome registry is missing")?;
+            encompassing_bits(registry.entries.len())
+        } else {
+            VANILLA_BIOME_BITS
+        };
+        Ok(self.convert_network_with_direct_bits(direct_bits))
+    }
+
+    fn convert_network_with_direct_bits(&self, direct_bits: u8) -> NetworkSerialization<u8> {
+        let mut values = Vec::with_capacity(64);
+        for y in 0..4 {
+            for z in 0..4 {
+                for x in 0..4 {
+                    values.push(self.get(x * 4, y * 4, z * 4));
                 }
             }
+        }
+
+        let mut palette = Vec::new();
+        for value in &values {
+            if !palette.contains(value) {
+                palette.push(*value);
+            }
+        }
+        if palette.len() == 1 {
+            return NetworkSerialization {
+                bits_per_entry: 0,
+                palette: NetworkPalette::Single(palette[0]),
+                packed_data: Box::new([]),
+            };
+        }
+
+        let indexed_bits = (palette.len() - 1).bit_width() as u8;
+        let direct = indexed_bits > 3;
+        let palette_values = palette.clone();
+        let (bits_per_entry, network_palette, packed_values) = if direct {
+            (direct_bits, NetworkPalette::Direct, values)
+        } else {
+            (
+                indexed_bits,
+                NetworkPalette::Indirect(palette.into_boxed_slice()),
+                values,
+            )
+        };
+        let values_per_i64 = 64 / usize::from(bits_per_entry);
+        let packed_data = packed_values
+            .chunks(values_per_i64)
+            .map(|chunk| {
+                chunk.iter().enumerate().fold(0u64, |acc, (index, value)| {
+                    let encoded = if direct {
+                        u64::from(*value)
+                    } else {
+                        palette_values
+                            .iter()
+                            .position(|entry| *entry == *value)
+                            .unwrap_or(0) as u64
+                    };
+                    acc | (encoded << (usize::from(bits_per_entry) * index))
+                }) as i64
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+
+        NetworkSerialization {
+            bits_per_entry,
+            palette: network_palette,
+            packed_data,
         }
     }
 }
@@ -1373,6 +1453,7 @@ mod tests {
         BiomePalette, BlockPalette, NetworkPalette, PalettedContainer, SectionBiomePalette,
     };
     use pumpkin_data::{Block, BlockStateId};
+    use pumpkin_util::version::JavaMinecraftVersion;
 
     #[test]
     fn matching_visits_distinct_values_after_mutations() {
@@ -1508,13 +1589,27 @@ mod tests {
     }
 
     #[test]
-    fn section_biomes_use_per_block_network_layout() {
+    fn section_biomes_use_quart_network_layout() {
         let palette = SectionBiomePalette::from_fn(|x, _, _| (x % 9) as u8);
         let network = palette.convert_network();
 
-        assert_eq!(network.bits_per_entry, 4);
-        assert_eq!(network.packed_data.len(), 4096 / 16);
-        assert!(matches!(network.palette, NetworkPalette::Indirect(values) if values.len() == 9));
+        assert_eq!(network.bits_per_entry, 2);
+        assert_eq!(network.packed_data.len(), 2);
+        assert!(matches!(network.palette, NetworkPalette::Indirect(values) if values.len() == 4));
+    }
+
+    #[test]
+    fn section_biomes_use_1_21_registry_bits_for_direct_palette() {
+        let palette =
+            SectionBiomePalette::from_fn(|x, y, z| ((x / 4) * 16 + (y / 4) * 4 + z / 4) as u8);
+        let result = palette.convert_network_for_version(JavaMinecraftVersion::V_1_21);
+
+        assert_eq!(result.as_ref().map(|network| network.bits_per_entry), Ok(6));
+        let Some(network) = result.ok() else {
+            return;
+        };
+        assert!(matches!(network.palette, NetworkPalette::Direct));
+        assert_eq!(network.packed_data.len(), 7);
     }
 
     #[test]

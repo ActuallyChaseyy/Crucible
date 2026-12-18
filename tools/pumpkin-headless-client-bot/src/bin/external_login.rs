@@ -20,6 +20,8 @@ use pumpkin_data::packet::clientbound::play::{
     PLAYER_POSITION, SET_CHUNK_CACHE_CENTER, SET_DEFAULT_SPAWN_POSITION,
 };
 use pumpkin_protocol::java::server::play::{SChunkBatch, SKeepAlive};
+use pumpkin_protocol::ser::NetworkReadExt;
+use pumpkin_util::math::vector3::Vector3;
 use tokio::time::{Instant, timeout};
 
 #[expect(
@@ -50,9 +52,26 @@ async fn main() -> ExitCode {
         bot.position, bot.yaw, bot.pitch
     );
 
+    let destination = Vector3::new(
+        f64::from((bot.position.x.floor() as i32 >> 4) + 1) * 16.0 + 0.5,
+        bot.position.y,
+        bot.position.z,
+    );
+    let destination_chunk_x = destination.x.floor() as i32 >> 4;
+    if let Err(err) = bot.move_to(destination, true).await {
+        println!("[FAIL] movement across chunk boundary: {err}");
+        return ExitCode::FAILURE;
+    }
+    println!(
+        "[phase] cross chunk boundary to x={} (chunk x={destination_chunk_x})",
+        destination.x
+    );
+
     let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
     let mut batches_finished = 0usize;
     let mut chunk_packets = 0usize;
+    let mut verified_sections = 0usize;
+    let mut saw_destination_center = false;
     let end = Instant::now() + Duration::from_secs(idle);
     let mut failure = None;
     while Instant::now() < end {
@@ -77,7 +96,32 @@ async fn main() -> ExitCode {
                 break;
             }
         } else if pkt.id == LEVEL_CHUNK_WITH_LIGHT.0 {
+            match bot::verify_chunk_packet(&pkt.payload, None) {
+                Ok(sections) => verified_sections += sections,
+                Err(err) => {
+                    failure = Some(format!("Invalid 1.21.1 chunk after movement: {err}"));
+                    break;
+                }
+            }
             chunk_packets += 1;
+        } else if pkt.id == SET_CHUNK_CACHE_CENTER.0 {
+            let mut payload = &pkt.payload[..];
+            let center_x = match payload.get_var_int() {
+                Ok(value) => value.0,
+                Err(err) => {
+                    failure = Some(format!("Invalid chunk cache center x: {err}"));
+                    break;
+                }
+            };
+            let center_z = match payload.get_var_int() {
+                Ok(value) => value.0,
+                Err(err) => {
+                    failure = Some(format!("Invalid chunk cache center z: {err}"));
+                    break;
+                }
+            };
+            saw_destination_center |= center_x == destination_chunk_x;
+            println!("[play] chunk cache center: ({center_x}, {center_z})");
         } else if pkt.id == KEEP_ALIVE.0 && pkt.payload.len() == 8 {
             let mut id = [0u8; 8];
             id.copy_from_slice(&pkt.payload[..8]);
@@ -115,6 +159,7 @@ async fn main() -> ExitCode {
         println!("  0x{id:02x} ({id}) {label}: {count}");
     }
     println!("[play] chunk packets: {chunk_packets}, batches finished: {batches_finished}");
+    println!("[play] verified sections: {verified_sections}");
     for (id, name) in known {
         if !counts.contains_key(&id) {
             println!("[note] never received {name} (0x{id:02x})");
@@ -124,6 +169,13 @@ async fn main() -> ExitCode {
         println!("[FAIL] {msg}");
         return ExitCode::FAILURE;
     }
+    if !saw_destination_center || chunk_packets == 0 || batches_finished == 0 {
+        println!(
+            "[FAIL] chunk-boundary delivery: destination center={saw_destination_center}, chunks={chunk_packets}, batches={batches_finished}"
+        );
+        return ExitCode::FAILURE;
+    }
+    println!("[ok] chunk boundary updated and chunk batches continued");
     println!("[ok] idled {idle}s without disconnect; closing connection");
     ExitCode::SUCCESS
 }

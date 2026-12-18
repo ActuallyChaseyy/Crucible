@@ -3,6 +3,7 @@
 use super::light;
 use super::util::write_compound_nbt;
 use pumpkin_data::packet::clientbound::play::LEVEL_CHUNK_WITH_LIGHT;
+use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_protocol::ClientPacket;
 use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_protocol::packet::MultiVersionJavaPacket;
@@ -55,25 +56,7 @@ impl ClientPacket for CChunkData<'_> {
         write.write_i32_be(chunk.x)?;
         write.write_i32_be(chunk.z)?;
 
-        {
-            let heightmaps = chunk
-                .heightmap
-                .lock()
-                .map_err(|_| WritingError::Message("heightmap lock poisoned".into()))?;
-            write.write_var_int(&VarInt(3))?; // Map size
-            for (index, data) in [
-                (1, heightmaps.world_surface.as_deref()),
-                (4, heightmaps.motion_blocking.as_deref()),
-                (5, heightmaps.motion_blocking_no_leaves.as_deref()),
-            ] {
-                let data = data.unwrap_or(&[0; 37]);
-                write.write_var_int(&VarInt(index))?;
-                write.write_var_int(&VarInt(data.len() as i32))?;
-                for val in data {
-                    write.write_i64_be(*val)?;
-                }
-            }
-        }
+        write_heightmaps(chunk, &mut write, *version)?;
 
         let mut sections_buf = Vec::new();
         {
@@ -83,13 +66,21 @@ impl ClientPacket for CChunkData<'_> {
                 })?;
             for (section_index, block_palette) in block_sections.iter().enumerate() {
                 sections_buf.write_i16_be(block_palette.non_air_block_count() as i16)?;
-                sections_buf.write_i16_be(block_palette.liquid_block_count() as i16)?;
-                write_palette(&mut sections_buf, block_palette.convert_network())?;
+                if *version != JavaMinecraftVersion::V_1_21 {
+                    sections_buf.write_i16_be(block_palette.liquid_block_count() as i16)?;
+                }
+                write_palette(
+                    &mut sections_buf,
+                    block_palette.convert_network_for_version(*version),
+                )?;
 
                 let biomes = self.biomes.get(section_index).ok_or_else(|| {
                     WritingError::Message(format!("no upscaled biomes for section {section_index}"))
                 })?;
-                write_palette(&mut sections_buf, biomes.convert_network())?;
+                let biome_palette = biomes
+                    .convert_network_for_version(*version)
+                    .map_err(|error| WritingError::Message(error.to_string()))?;
+                write_palette(&mut sections_buf, biome_palette)?;
             }
         }
         write.write_var_int(&sections_buf.len().try_into().map_err(|_| {
@@ -144,7 +135,49 @@ impl ClientPacket for CChunkData<'_> {
     }
 }
 
-/// One paletted container: bits per entry, palette, then the packed longs without a length.
+fn write_heightmaps(
+    chunk: &ChunkData,
+    write: &mut impl Write,
+    version: JavaMinecraftVersion,
+) -> Result<(), WritingError> {
+    let heightmaps = chunk
+        .heightmap
+        .lock()
+        .map_err(|_| WritingError::Message("heightmap lock poisoned".into()))?;
+    if version >= JavaMinecraftVersion::V_1_21_5 {
+        write.write_var_int(&VarInt(3))?;
+        for (index, data) in [
+            (1, heightmaps.world_surface.as_deref()),
+            (4, heightmaps.motion_blocking.as_deref()),
+            (5, heightmaps.motion_blocking_no_leaves.as_deref()),
+        ] {
+            let data = data.unwrap_or(&[0; 37]);
+            write.write_var_int(&VarInt(index))?;
+            write.write_var_int(&VarInt(data.len() as i32))?;
+            for value in data {
+                write.write_i64_be(*value)?;
+            }
+        }
+    } else {
+        let mut nbt = NbtCompound::new();
+        if let Some(data) = heightmaps.world_surface.as_ref() {
+            nbt.put("WORLD_SURFACE", NbtTag::LongArray(data.to_vec()));
+        }
+        if let Some(data) = heightmaps.motion_blocking.as_ref() {
+            nbt.put("MOTION_BLOCKING", NbtTag::LongArray(data.to_vec()));
+        }
+        if let Some(data) = heightmaps.motion_blocking_no_leaves.as_ref() {
+            nbt.put(
+                "MOTION_BLOCKING_NO_LEAVES",
+                NbtTag::LongArray(data.to_vec()),
+            );
+        }
+        write_compound_nbt(write, &nbt, version)?;
+    }
+    Ok(())
+}
+
+/// One paletted container: bits per entry, palette, then its packed long array.
 fn write_palette<V: Copy + Into<VarInt>>(
     buf: &mut Vec<u8>,
     network: NetworkSerialization<V>,
@@ -165,6 +198,12 @@ fn write_palette<V: Copy + Into<VarInt>>(
         }
         NetworkPalette::Direct => {}
     }
+    buf.write_var_int(&network.packed_data.len().try_into().map_err(|_| {
+        WritingError::Message(format!(
+            "{} is not representable as a VarInt!",
+            network.packed_data.len()
+        ))
+    })?)?;
     for packed in &network.packed_data {
         buf.write_i64_be(*packed)?;
     }
@@ -178,6 +217,22 @@ mod tests {
 
     fn test_biomes(chunk: &ChunkData) -> Box<[SectionBiomePalette]> {
         CachedChunkBiomeResolver::new(chunk, &dashmap::DashMap::default(), 0).fill_sections()
+    }
+
+    #[test]
+    fn palette_writes_varint_long_array_length() {
+        let mut buf = Vec::new();
+        let result = write_palette(
+            &mut buf,
+            NetworkSerialization {
+                bits_per_entry: 4,
+                palette: NetworkPalette::Indirect(Box::new([1u16, 2u16])),
+                packed_data: Box::new([0x1234]),
+            },
+        );
+
+        assert!(result.is_ok());
+        assert_eq!(buf, [4, 2, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0x12, 0x34,]);
     }
 
     #[test]
