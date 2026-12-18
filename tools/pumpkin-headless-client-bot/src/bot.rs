@@ -1,8 +1,13 @@
-use std::{net::SocketAddr, time::Duration};
+use std::{io::Cursor, net::SocketAddr, time::Duration};
 
 use bytes::Bytes;
 use pumpkin_core::net::java::{JavaReadHalf, JavaWriteHalf};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
+use pumpkin_nbt::{
+    Nbt,
+    deserializer::{NbtReadHelper, NbtReadHelperJava, NbtStreamReader},
+};
+use pumpkin_protocol::java::client::play::LightData;
 use pumpkin_protocol::{
     ClientPacket, ConnectionState, RawPacket, ServerPacket,
     codec::var_int::VarInt,
@@ -13,7 +18,7 @@ use pumpkin_protocol::{
                 CRegistryData, CUpdateTags,
             },
             login::{CLoginSuccess, CSetCompression},
-            play::{CLogin, CPlayerPosition},
+            play::{CChunkBatchEnd, CChunkBatchStart, CChunkData, CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
         packet_encoder::TCPNetworkEncoder,
@@ -21,7 +26,7 @@ use pumpkin_protocol::{
             config::{SAcknowledgeFinishConfig, SClientInformationConfig, SKnownPacks},
             handshake::SHandShake,
             login::{SLoginAcknowledged, SLoginStart},
-            play::{SConfirmTeleport, SPlayerPosition},
+            play::{SChunkBatch, SConfirmTeleport, SPlayerPosition},
         },
     },
     packet::MultiVersionJavaPacket,
@@ -45,6 +50,9 @@ pub struct HeadlessBot {
     pub position: Vector3<f64>,
     pub yaw: f32,
     pub pitch: f32,
+    pub chunks_seen: usize,
+    pub chunk_sections_verified: usize,
+    pub chunk_batch_acks: usize,
 }
 
 impl HeadlessBot {
@@ -75,6 +83,10 @@ impl HeadlessBot {
         Self::join(Box::new(read_half), Box::new(write_half), addr.port(), name).await
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The headless handshake and play transition are one wire-level scenario"
+    )]
     pub async fn join(
         read_half: JavaReadHalf,
         write_half: JavaWriteHalf,
@@ -88,6 +100,9 @@ impl HeadlessBot {
             position: Vector3::new(0.0, 0.0, 0.0),
             yaw: 0.0,
             pitch: 0.0,
+            chunks_seen: 0,
+            chunk_sections_verified: 0,
+            chunk_batch_acks: 0,
         };
 
         // 1. Handshake -> Login
@@ -197,7 +212,11 @@ impl HeadlessBot {
         let mut saw_play_login = false;
         let mut saw_initial_pos = false;
 
-        while !(saw_play_login && saw_initial_pos) {
+        while !(saw_play_login
+            && saw_initial_pos
+            && bot.chunks_seen > 0
+            && bot.chunk_batch_acks > 0)
+        {
             let pkt = bot.next_packet().await?;
             if pkt.id == play_login_id {
                 saw_play_login = true;
@@ -217,6 +236,23 @@ impl HeadlessBot {
                 })
                 .await?;
                 saw_initial_pos = true;
+            } else if pkt.id == CChunkBatchStart::to_id(CURRENT_MC_VERSION) {
+                // The start packet has no payload. It is still checked so a chunk cannot be
+                // mistaken for an unrelated play packet in this fixture.
+            } else if pkt.id == CChunkData::to_id(CURRENT_MC_VERSION) {
+                let sections = verify_chunk_packet(&pkt.payload, Some((2, 7)))?;
+                bot.chunks_seen += 1;
+                bot.chunk_sections_verified += sections;
+            } else if pkt.id == CChunkBatchEnd::to_id(CURRENT_MC_VERSION) {
+                let mut payload = &pkt.payload[..];
+                let _count = payload
+                    .get_var_int()
+                    .map_err(|err| format!("Invalid chunk batch end: {err}"))?;
+                bot.send_packet(&SChunkBatch {
+                    chunks_per_tick: 20.0,
+                })
+                .await?;
+                bot.chunk_batch_acks += 1;
             }
         }
 
@@ -231,6 +267,167 @@ impl HeadlessBot {
         })
         .await
     }
+}
+
+const OVERWORLD_SECTION_COUNT_1_21_1: usize = 24;
+
+pub(super) fn verify_chunk_packet(
+    payload: &[u8],
+    expected_coordinates: Option<(i32, i32)>,
+) -> Result<usize, String> {
+    let mut input = payload;
+    let chunk_x = input
+        .get_i32_be()
+        .map_err(|err| format!("Invalid chunk x: {err}"))?;
+    let chunk_z = input
+        .get_i32_be()
+        .map_err(|err| format!("Invalid chunk z: {err}"))?;
+    if expected_coordinates.is_some_and(|expected| (chunk_x, chunk_z) != expected) {
+        return Err(format!(
+            "Unexpected chunk coordinates ({chunk_x}, {chunk_z}); expected {expected_coordinates:?}"
+        ));
+    }
+
+    let mut nbt_reader = NbtReadHelperJava::new(NbtStreamReader(Cursor::new(input)));
+    let heightmaps = Nbt::read_unnamed(&mut nbt_reader)
+        .map_err(|err| format!("Invalid 1.21.1 heightmap compound: {err}"))?;
+    let consumed = nbt_reader.reader().0.position() as usize;
+    input = &input[consumed..];
+    for name in [
+        "WORLD_SURFACE",
+        "MOTION_BLOCKING",
+        "MOTION_BLOCKING_NO_LEAVES",
+    ] {
+        let Some(pumpkin_nbt::tag::NbtTag::LongArray(values)) =
+            heightmaps.root_tag.child_tags.get(name)
+        else {
+            return Err(format!("Heightmap is missing {name}"));
+        };
+        if values.len() != 37 {
+            return Err(format!(
+                "Heightmap {name} has {} longs, expected 37",
+                values.len()
+            ));
+        }
+    }
+
+    let section_data_len = input
+        .get_var_int()
+        .map_err(|err| format!("Invalid chunk section length: {err}"))?
+        .0;
+    if section_data_len < 0 || input.len() < section_data_len as usize {
+        return Err("Chunk section data is truncated".into());
+    }
+    let mut sections = &input[..section_data_len as usize];
+    input = &input[section_data_len as usize..];
+    for section_index in 0..OVERWORLD_SECTION_COUNT_1_21_1 {
+        let _non_air = sections
+            .get_i16_be()
+            .map_err(|err| format!("Invalid section non-air count: {err}"))?;
+        read_palette(&mut sections, 4096, 8)
+            .map_err(|err| format!("section {section_index} blocks: {err}"))?;
+        read_palette(&mut sections, 64, 3)
+            .map_err(|err| format!("section {section_index} biomes: {err}"))?;
+    }
+    if !sections.is_empty() {
+        return Err(format!(
+            "Chunk section payload has {} trailing bytes",
+            sections.len()
+        ));
+    }
+
+    let block_entity_count = input
+        .get_var_int()
+        .map_err(|err| format!("Invalid block entity count: {err}"))?
+        .0;
+    if block_entity_count < 0 {
+        return Err("Negative block entity count".into());
+    }
+    for _ in 0..block_entity_count {
+        input
+            .get_u8()
+            .map_err(|err| format!("Invalid block entity position: {err}"))?;
+        input
+            .get_i16_be()
+            .map_err(|err| format!("Invalid block entity y: {err}"))?;
+        input
+            .get_var_int()
+            .map_err(|err| format!("Invalid block entity type: {err}"))?;
+        let mut reader = NbtReadHelperJava::new(NbtStreamReader(Cursor::new(input)));
+        Nbt::read_unnamed(&mut reader).map_err(|err| format!("Invalid block entity NBT: {err}"))?;
+        let consumed = reader.reader().0.position() as usize;
+        input = &input[consumed..];
+    }
+
+    let light = LightData::read(&mut input, &CURRENT_MC_VERSION)
+        .map_err(|err| format!("Invalid chunk light data: {err}"))?;
+    for (kind, arrays) in [
+        ("sky", &light.sky_light_arrays),
+        ("block", &light.block_light_arrays),
+    ] {
+        if arrays.iter().any(|array| array.len() != 2048) {
+            return Err(format!(
+                "{kind} light contains an array with a non-2048 length"
+            ));
+        }
+    }
+    if !input.is_empty() {
+        return Err(format!("Chunk packet has {} trailing bytes", input.len()));
+    }
+    Ok(OVERWORLD_SECTION_COUNT_1_21_1)
+}
+
+fn read_palette(input: &mut &[u8], entries: usize, indirect_max_bits: u8) -> Result<(), String> {
+    let bits = input
+        .get_u8()
+        .map_err(|err| format!("Invalid palette bits: {err}"))?;
+    if bits == 0 {
+        input
+            .get_var_int()
+            .map_err(|err| format!("Invalid single-value palette: {err}"))?;
+    } else if bits <= indirect_max_bits {
+        let palette_len = input
+            .get_var_int()
+            .map_err(|err| format!("Invalid palette length: {err}"))?
+            .0;
+        if palette_len <= 0 || palette_len > 4096 {
+            return Err(format!("Invalid palette length {palette_len}"));
+        }
+        for _ in 0..palette_len {
+            input
+                .get_var_int()
+                .map_err(|err| format!("Invalid palette value: {err}"))?;
+        }
+    }
+    if bits > 64 {
+        return Err(format!(
+            "Invalid palette bits per entry {bits}, {} bytes remain",
+            input.len()
+        ));
+    }
+    let long_count = input
+        .get_var_int()
+        .map_err(|err| format!("Invalid packed palette length: {err}"))?
+        .0;
+    if long_count < 0 {
+        return Err(format!("Invalid packed palette length {long_count}"));
+    }
+    let expected_long_count = if bits == 0 {
+        0
+    } else {
+        entries.div_ceil(64 / usize::from(bits))
+    };
+    if long_count as usize != expected_long_count {
+        return Err(format!(
+            "Packed palette has {long_count} longs, expected {expected_long_count}"
+        ));
+    }
+    for _ in 0..long_count {
+        input
+            .get_i64_be()
+            .map_err(|err| format!("Invalid packed palette data: {err}"))?;
+    }
+    Ok(())
 }
 
 pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: AsyncWrite + Unpin>(

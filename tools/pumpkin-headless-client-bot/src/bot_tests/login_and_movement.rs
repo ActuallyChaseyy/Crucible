@@ -23,6 +23,23 @@ pub async fn run_login_and_movement_tests(
     let mut bot1 = bot1_res?;
     let bot2 = bot2_res?;
 
+    if bot1.chunks_seen == 0 || bot1.chunk_sections_verified != bot1.chunks_seen * 24 {
+        return Err(format!(
+            "Bot '{}' did not verify 1.21.1 chunk sections: {} chunks, {} sections",
+            bot1.name, bot1.chunks_seen, bot1.chunk_sections_verified
+        ));
+    }
+    if bot1.chunk_batch_acks == 0 {
+        return Err(format!(
+            "Bot '{}' did not acknowledge a chunk batch",
+            bot1.name
+        ));
+    }
+    summary_lines.push(format!(
+        "[PASS] bot:chunk_delivery ({} chunks, {} sections, {} batch acknowledgements)",
+        bot1.chunks_seen, bot1.chunk_sections_verified, bot1.chunk_batch_acks
+    ));
+
     let mut bots_joined = false;
     for _ in 0..MAX_POLL_TICKS {
         server.tick();
