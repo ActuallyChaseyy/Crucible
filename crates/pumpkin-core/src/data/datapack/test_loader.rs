@@ -11,58 +11,20 @@ use tracing::warn;
 
 pub type TestInstanceRegistry = HashMap<String, TestInstance>;
 
-/// Loads test environments into the dynamic registry before on-disk packs.
+/// The 1.21.1 target has no embedded test-environment resources.
 pub fn load_test_environments<S: std::hash::BuildHasher>(
-    registry: &mut HashMap<String, RegistryEntryData, S>,
+    _registry: &mut HashMap<String, RegistryEntryData, S>,
 ) -> usize {
-    let before = registry.len();
-    for &id in pumpkin_data::test_environment::all_test_environment_names() {
-        let Some(content) = pumpkin_data::test_environment::get_test_environment_json(id) else {
-            warn!("Test environment '{id}' has no JSON payload");
-            continue;
-        };
-        match serde_json::from_str::<Value>(content) {
-            Ok(value) => {
-                registry.insert(
-                    id.to_owned(),
-                    RegistryEntryData {
-                        entry_id: id.to_owned(),
-                        data: Some(super::dynamic_registry_loader::json_to_registry_nbt_bytes(
-                            &value,
-                        )),
-                    },
-                );
-            }
-            Err(error) => warn!("Failed to parse test environment '{id}': {error}"),
-        }
-    }
-    registry.len() - before
+    0
 }
 
-/// Loads all test instances embedded in the binary at compile time.
+/// The 1.21.1 target has no embedded test-instance resources.
 ///
 /// Ids are fully qualified, so entries here can be overridden by later
 /// [`load_test_instances_from_dir`] calls for the same id.
 pub fn load_embedded_test_instances(registry: &mut TestInstanceRegistry) -> usize {
-    let before = registry.len();
-
-    crate::server::builtin_test_functions::ensure_builtin_test_functions_registered();
-    for &id in pumpkin_world::test_instance::all_names() {
-        let Some(content) = pumpkin_world::test_instance::json(id) else {
-            warn!("Embedded test instance '{id}' has no JSON payload");
-            continue;
-        };
-
-        match serde_json::from_str::<TestInstance>(content) {
-            Ok(instance) if instance.is_valid() => {
-                registry.insert(id.to_owned(), instance);
-            }
-            Ok(_) => warn!("Embedded test instance '{id}' failed validation"),
-            Err(e) => warn!("Failed to parse embedded test instance '{id}': {e}"),
-        }
-    }
-
-    registry.len() - before
+    let _ = registry;
+    0
 }
 
 pub fn load_test_instances_from_dir(
@@ -284,22 +246,5 @@ mod tests {
         assert_eq!(instance.required_successes, 1);
         assert!(!instance.sky_access);
         assert_eq!(instance.padding, 0);
-    }
-
-    #[test]
-    fn loads_embedded_test_instances_including_always_pass() {
-        let mut registry = TestInstanceRegistry::new();
-        let count = load_embedded_test_instances(&mut registry);
-        assert!(count > 0);
-
-        let always_pass = registry
-            .get("minecraft:always_pass")
-            .expect("minecraft:always_pass should be successfully parsed and registered");
-        assert_eq!(always_pass.instance_type, TestType::Function);
-        assert_eq!(
-            always_pass.function.as_deref(),
-            Some("minecraft:always_pass")
-        );
-        assert_eq!(always_pass.structure, "minecraft:empty");
     }
 }
