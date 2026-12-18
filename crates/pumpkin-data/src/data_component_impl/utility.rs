@@ -349,10 +349,7 @@ impl BrewingFuelImpl {
                 let name = id.strip_prefix("minecraft:").unwrap_or(id.as_ref());
                 match name {
                     "brewing/uses_default" => 20,
-                    _ => crate::context_provider::get_context_int_provider_json(id)
-                        .and_then(|s| s.trim().parse::<i32>().ok())
-                        .unwrap_or(20)
-                        .max(0),
+                    _ => 20,
                 }
             }
         }
@@ -366,10 +363,7 @@ impl BrewingFuelImpl {
                 let name = id.strip_prefix("minecraft:").unwrap_or(id.as_ref());
                 match name {
                     "brewing/speed_default" => 1.0,
-                    _ => crate::context_provider::get_context_float_provider_json(id)
-                        .and_then(|s| s.trim().parse::<f32>().ok())
-                        .unwrap_or(1.0)
-                        .max(0.0),
+                    _ => 1.0,
                 }
             }
         }

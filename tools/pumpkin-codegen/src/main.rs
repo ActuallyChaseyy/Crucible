@@ -44,7 +44,6 @@ mod chunk_status;
 mod chunk_view_lut;
 mod command_registry;
 mod configured_feature;
-mod context_provider;
 mod damage_type;
 pub mod data_component;
 mod decorated_pot_pattern;
@@ -204,12 +203,9 @@ pub fn main() {
         (processor_list::build, "processor_list.rs"),
         (structure_metadata::build, "structure_metadata.rs"),
         (structure_template::build, "structure_template.rs"),
-        (test_instance::build, "test_instance.rs"),
-        (test_instance::build_environment, "test_environment.rs"),
         (test_instance::build_function, "test_function.rs"),
         (painting_variant::build, "painting_variant.rs"),
         (poi_type::build, "poi_type.rs"),
-        (context_provider::build, "context_provider.rs"),
         (material_rule::build, "material_rule.rs"),
         (noise_settings::build, "noise_settings.rs"),
         (fluid::build, "fluid.rs"),

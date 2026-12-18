@@ -346,16 +346,6 @@ pub mod structure_metadata;
 #[path = "generated/structure_template.rs"]
 pub mod structure_template;
 
-#[cfg(feature = "test_instance")]
-#[rustfmt::skip]
-#[path = "generated/test_instance.rs"]
-pub mod test_instance;
-
-#[cfg(feature = "test_environment")]
-#[rustfmt::skip]
-#[path = "generated/test_environment.rs"]
-pub mod test_environment;
-
 #[cfg(feature = "test_function")]
 #[rustfmt::skip]
 #[path = "generated/test_function.rs"]
@@ -370,11 +360,6 @@ pub mod painting_variant;
 #[rustfmt::skip]
 #[path = "generated/poi_type.rs"]
 pub mod poi_type;
-
-#[cfg(feature = "context_provider")]
-#[rustfmt::skip]
-#[path = "generated/context_provider.rs"]
-pub mod context_provider;
 
 #[cfg(feature = "instrument")]
 #[rustfmt::skip]
