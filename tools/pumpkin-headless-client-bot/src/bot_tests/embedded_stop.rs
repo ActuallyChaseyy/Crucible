@@ -90,7 +90,7 @@ pub async fn run_embedded_stop_test(summary_lines: &mut Vec<String>) -> Result<(
     let player_data = server
         .basic_config
         .get_world_path()
-        .join("players/data")
+        .join("playerdata")
         .join(format!("{player_id}.dat"));
     if !player_data.exists() {
         return Err(format!(
