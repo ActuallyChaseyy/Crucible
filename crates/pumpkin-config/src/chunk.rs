@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Configuration for chunk storage format.
 ///
 /// Supports `Anvil` (`.mca`), `Linear` (`.linear`), and `Pump` (`.pump`).
-#[derive(Deserialize, Serialize, Clone, Default)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(tag = "type")]
 pub enum ChunkConfig {
     /// Standard Anvil chunk storage.
@@ -16,8 +16,14 @@ pub enum ChunkConfig {
     Linear,
     /// Pumpkin's own optimized world format.
     #[serde(rename = "pump")]
-    #[default]
     Pump,
+}
+
+/// Anvil is the Minecraft 1.21.1 region format, so it is the only one vanilla can open.
+impl Default for ChunkConfig {
+    fn default() -> Self {
+        Self::Anvil(AnvilChunkConfig::default())
+    }
 }
 
 // Spanner's internally tagged derive does not support newtype variants.

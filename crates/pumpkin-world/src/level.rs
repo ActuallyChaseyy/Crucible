@@ -7,7 +7,7 @@ use crate::{
         ChunkData, ChunkEntityData, ChunkReadingError,
         io::{
             Dirtiable, FileIO, LoadedData,
-            converter::{ChunkConversionError, RegionFormat, convert_folder},
+            converter::{ChunkConversionError, ensure_folder_format},
             file_manager::{ChunkFileManager, LevelFileIO},
         },
         palette::has_random_ticking_fluid,
@@ -181,24 +181,8 @@ impl LevelFolder {
         std::fs::create_dir_all(&entities_folder)?;
         std::fs::create_dir_all(&poi_folder)?;
 
-        let target_format = RegionFormat::from_config(chunk_config);
         for folder in [&region_folder, &entities_folder] {
-            let stats = convert_folder(folder, chunk_config, true).inspect_err(|err| {
-                error!(
-                    "Failed converting region files in {} to {} format: {err}",
-                    folder.display(),
-                    target_format.name()
-                );
-            })?;
-            if stats.regions_converted > 0 {
-                info!(
-                    "Converted {} region(s) ({} chunk(s)) in {} to {} format",
-                    stats.regions_converted,
-                    stats.chunks_converted,
-                    folder.display(),
-                    target_format.name()
-                );
-            }
+            ensure_folder_format(folder, chunk_config).inspect_err(|err| error!("{err}"))?;
         }
 
         Ok(Self {
@@ -1546,6 +1530,24 @@ mod tests {
             Some(new_id)
         );
         level.shutdown().await;
+    }
+
+    #[test]
+    fn level_folder_refuses_a_world_in_another_chunk_format() {
+        let temp_dir = TempDir::new().unwrap();
+        let root = temp_dir.path().to_path_buf();
+        std::fs::create_dir_all(root.join("region")).unwrap();
+        let pump_file = root.join("region").join("r.0.0.pump");
+        std::fs::write(&pump_file, b"pump region bytes").unwrap();
+
+        let Err(err) =
+            LevelFolder::open(root.clone(), &Dimension::OVERWORLD, &ChunkConfig::default())
+        else {
+            panic!("a pump world must not open with the anvil default");
+        };
+        assert!(matches!(err, ChunkConversionError::FormatMismatch { .. }));
+        assert_eq!(std::fs::read(&pump_file).unwrap(), b"pump region bytes");
+        assert!(LevelFolder::open(root, &Dimension::OVERWORLD, &ChunkConfig::Pump).is_ok());
     }
 
     #[tokio::test]
