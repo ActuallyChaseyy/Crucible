@@ -716,6 +716,27 @@ mod tests {
     }
 
     #[test]
+    fn chunk_storage_defaults_to_anvil_when_the_file_does_not_name_one() {
+        for source in ["", "[world]\nlighting = \"default\"\n"] {
+            let (config, _, diagnostics) =
+                parse_configuration::<PumpkinConfig>(source, std::path::Path::new("pumpkin.toml"));
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            assert!(matches!(
+                config.advanced.world.chunk,
+                crate::chunk::ChunkConfig::Anvil(_)
+            ));
+        }
+        let (config, _, _) = parse_configuration::<PumpkinConfig>(
+            "[world.chunk]\ntype = \"pump\"\n",
+            std::path::Path::new("pumpkin.toml"),
+        );
+        assert!(matches!(
+            config.advanced.world.chunk,
+            crate::chunk::ChunkConfig::Pump
+        ));
+    }
+
+    #[test]
     fn spanner_preserves_aliases_and_custom_field_formats() {
         let source = r#"
 seed = "-42"

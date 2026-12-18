@@ -36,6 +36,30 @@ pub mod linear;
 pub mod pump;
 mod zstd;
 
+/// The `Status` string stored for a chunk, restricted to the names Minecraft 1.21.1 knows.
+///
+/// Vanilla 1.21.1 treats an unknown status as `empty` and regenerates the chunk, so writing this
+/// server's own `terrain` / `noise_biomes` stages would silently throw away saved terrain when a
+/// vanilla server opens the world. Those stages map to the latest vanilla status that is fully
+/// complete before them (`terrain` is only the finished noise stage here, which vanilla redoes
+/// from `biomes`).
+#[must_use]
+pub const fn status_name_1_21_1(status: ChunkStatus) -> &'static str {
+    match status {
+        ChunkStatus::Empty => "minecraft:empty",
+        ChunkStatus::StructureStarts => "minecraft:structure_starts",
+        ChunkStatus::StructureReferences | ChunkStatus::NoiseBiomes => {
+            "minecraft:structure_references"
+        }
+        ChunkStatus::Biomes | ChunkStatus::Terrain => "minecraft:biomes",
+        ChunkStatus::Features => "minecraft:features",
+        ChunkStatus::InitializeLight => "minecraft:initialize_light",
+        ChunkStatus::Light => "minecraft:light",
+        ChunkStatus::Spawn => "minecraft:spawn",
+        ChunkStatus::Full => "minecraft:full",
+    }
+}
+
 const PUMP_CHUNK_VERSION_RAW_BIOMES: u8 = 2;
 const PUMP_CHUNK_VERSION_NAMED_BIOMES: u8 = 3;
 const BIOME_ID_COUNT: usize = u8::MAX as usize + 1;
@@ -795,19 +819,7 @@ impl ChunkData {
         root_compound.put_int("zPos", self.z);
         root_compound.put_int("yPos", section_coords::block_to_section(self.section.min_y));
 
-        let status_str = match self.status {
-            ChunkStatus::Empty => "minecraft:empty",
-            ChunkStatus::StructureStarts => "minecraft:structure_starts",
-            ChunkStatus::StructureReferences => "minecraft:structure_references",
-            ChunkStatus::NoiseBiomes => "minecraft:noise_biomes",
-            ChunkStatus::Biomes => "minecraft:biomes",
-            ChunkStatus::Terrain => "minecraft:terrain",
-            ChunkStatus::Features => "minecraft:features",
-            ChunkStatus::InitializeLight => "minecraft:initialize_light",
-            ChunkStatus::Light => "minecraft:light",
-            ChunkStatus::Spawn => "minecraft:spawn",
-            ChunkStatus::Full => "minecraft:full",
-        };
+        let status_str = status_name_1_21_1(self.status);
         root_compound.put_string("Status", status_str.to_string());
 
         let mut heightmaps_compound = NbtCompound::new();
@@ -2342,6 +2354,45 @@ mod tests {
                 reloaded.root_tag.get(key),
                 written.get(key),
                 "{key} did not survive the save"
+            );
+        }
+    }
+
+    /// Names Minecraft 1.21.1 registers for `ChunkStatus` (`ChunkStatus.bootstrap`).
+    const VANILLA_1_21_1_STATUSES: &[&str] = &[
+        "minecraft:empty",
+        "minecraft:structure_starts",
+        "minecraft:structure_references",
+        "minecraft:biomes",
+        "minecraft:noise",
+        "minecraft:surface",
+        "minecraft:carvers",
+        "minecraft:features",
+        "minecraft:initialize_light",
+        "minecraft:light",
+        "minecraft:spawn",
+        "minecraft:full",
+    ];
+
+    #[test]
+    fn every_stored_status_is_known_to_vanilla_1_21_1() {
+        for status in [
+            ChunkStatus::Empty,
+            ChunkStatus::StructureStarts,
+            ChunkStatus::StructureReferences,
+            ChunkStatus::NoiseBiomes,
+            ChunkStatus::Biomes,
+            ChunkStatus::Terrain,
+            ChunkStatus::Features,
+            ChunkStatus::InitializeLight,
+            ChunkStatus::Light,
+            ChunkStatus::Spawn,
+            ChunkStatus::Full,
+        ] {
+            let name = status_name_1_21_1(status);
+            assert!(
+                VANILLA_1_21_1_STATUSES.contains(&name),
+                "{status:?} is stored as {name}, which vanilla 1.21.1 would read as empty"
             );
         }
     }

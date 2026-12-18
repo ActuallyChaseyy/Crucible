@@ -150,6 +150,30 @@ fn stored_world_seed(level_folder: &Path, data: &NbtCompound) -> Option<i64> {
         })
 }
 
+/// Stores the seed in `Data.WorldGenSettings`, and fills the tags vanilla 1.21.1 requires there
+/// (`dimensions`, `generate_features`, `bonus_chest`) when the level has none. Existing values,
+/// such as an imported world's generator settings, are left untouched.
+fn put_world_gen_settings(data: &mut NbtCompound, info: &LevelData) {
+    let mut world_gen_settings = data
+        .get_compound(WORLD_GEN_SETTINGS_TAG)
+        .cloned()
+        .unwrap_or_default();
+    world_gen_settings.put_long("seed", info.world_gen_settings.seed);
+    if world_gen_settings.get_compound("dimensions").is_none() {
+        world_gen_settings.put_compound(
+            "dimensions",
+            super::data_files::world_gen_dimensions_to_nbt(&info.world_gen_settings),
+        );
+    }
+    if world_gen_settings.get_bool("generate_features").is_none() {
+        world_gen_settings.put_bool("generate_features", true);
+    }
+    if world_gen_settings.get_bool("bonus_chest").is_none() {
+        world_gen_settings.put_bool("bonus_chest", false);
+    }
+    data.put_compound(WORLD_GEN_SETTINGS_TAG, world_gen_settings);
+}
+
 fn put_world_gen_settings_seed(data: &mut NbtCompound, seed: i64) {
     let mut world_gen_settings = data
         .get_compound(WORLD_GEN_SETTINGS_TAG)
@@ -340,7 +364,28 @@ fn level_data_to_nbt(info: &LevelData, data: &mut NbtCompound) {
     data.put_compound("Version", world_version_to_nbt(&info.world_version));
     data.put_int("version", info.level_version);
     data.put_int("map_id", info.map_id);
-    put_world_gen_settings_seed(data, info.world_gen_settings.seed);
+    // Vanilla 1.21.1 keeps these in `level.dat`; the 26.x `data/minecraft/*.dat` copies are
+    // written as well, but a 1.21.1 server does not read them.
+    data.put_long("DayTime", info.day_time);
+    data.put_int("clearWeatherTime", info.clear_weather_time);
+    data.put_int(
+        "WanderingTraderSpawnDelay",
+        info.wandering_trader_spawn_delay,
+    );
+    data.put_int(
+        "WanderingTraderSpawnChance",
+        info.wandering_trader_spawn_chance,
+    );
+    put_world_gen_settings(data, info);
+    // Vanilla 1.21.1 logs "key missing: DragonFight" for a level.dat without it. A world that
+    // already has fight state (including a vanilla one) keeps its own.
+    if data.get_compound("DragonFight").is_none() {
+        let mut fight = NbtCompound::new();
+        fight.put_bool("NeedsStateScanning", true);
+        fight.put_bool("DragonKilled", false);
+        fight.put_bool("PreviouslyKilled", false);
+        data.put_compound("DragonFight", fight);
+    }
 }
 
 fn put_spawn(info: &LevelData, data: &mut NbtCompound) {
@@ -1007,6 +1052,164 @@ mod test {
             data.get_compound("Version").unwrap().get_string("Series"),
             Some("main")
         );
+    }
+
+    fn folder_snapshot(root: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        fn walk(dir: &Path, out: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else {
+                    out.push((path.clone(), fs::read(&path).unwrap()));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(root, &mut out);
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn fresh_level_dat_carries_the_world_gen_tags_vanilla_1_21_1_requires() {
+        let temp_dir = TempDir::new().unwrap();
+        let mut info = LevelData::default(Seed(1_211_001));
+        info.day_time = 777;
+        AnvilLevelInfo
+            .write_world_info(&info, temp_dir.path())
+            .unwrap();
+
+        let root = read_level_dat(temp_dir.path());
+        let data = root.get_compound("Data").unwrap();
+        let settings = data.get_compound("WorldGenSettings").unwrap();
+        assert_eq!(settings.get_long("seed"), Some(1_211_001));
+        assert_eq!(settings.get_bool("generate_features"), Some(true));
+        assert_eq!(settings.get_bool("bonus_chest"), Some(false));
+        let dimensions = settings.get_compound("dimensions").unwrap();
+        for dimension in [
+            "minecraft:overworld",
+            "minecraft:the_nether",
+            "minecraft:the_end",
+        ] {
+            let entry = dimensions.get_compound(dimension).unwrap();
+            assert!(
+                entry.get_string("type").is_some(),
+                "{dimension} has no type"
+            );
+            let generator = entry.get_compound("generator").unwrap();
+            assert_eq!(generator.get_string("type"), Some("minecraft:noise"));
+            assert!(generator.get_compound("biome_source").is_some());
+        }
+        assert_eq!(data.get_long("DayTime"), Some(777));
+        assert!(data.get_compound("DragonFight").is_some());
+    }
+
+    #[test]
+    fn day_time_is_read_back_from_level_dat_alone() {
+        // A 1.21.1 world has no `data/minecraft/world_clocks.dat`; time must live in level.dat.
+        let temp_dir = TempDir::new().unwrap();
+        let mut info = LevelData::default(Seed(5));
+        info.day_time = 123_456;
+        info.clear_weather_time = 900;
+        AnvilLevelInfo
+            .write_world_info(&info, temp_dir.path())
+            .unwrap();
+        fs::remove_dir_all(temp_dir.path().join("data")).ok();
+        fs::remove_dir_all(temp_dir.path().join("dimensions")).ok();
+
+        let reread = AnvilLevelInfo.read_world_info(temp_dir.path()).unwrap();
+        assert_eq!(reread.day_time, 123_456);
+        assert_eq!(reread.clear_weather_time, 900);
+    }
+
+    #[test]
+    fn rewrite_keeps_an_imported_worlds_generator_settings() {
+        let temp_dir = TempDir::new().unwrap();
+        let mut root = converted_level_dat(Some(42));
+        let mut dimensions = NbtCompound::new();
+        let mut custom = NbtCompound::new();
+        custom.put_string("type", "minecraft:overworld".to_string());
+        dimensions.put_compound("minecraft:overworld", custom.clone());
+        let data = root.get_compound("Data").unwrap().clone();
+        let mut data = data;
+        let mut settings = data.get_compound("WorldGenSettings").unwrap().clone();
+        settings.put_compound("dimensions", dimensions.clone());
+        data.put_compound("WorldGenSettings", settings);
+        root.put_compound("Data", data);
+        write_level_dat(temp_dir.path(), root);
+
+        let info = AnvilLevelInfo.read_world_info(temp_dir.path()).unwrap();
+        AnvilLevelInfo
+            .write_world_info(&info, temp_dir.path())
+            .unwrap();
+
+        let root = read_level_dat(temp_dir.path());
+        let settings = root
+            .get_compound("Data")
+            .unwrap()
+            .get_compound("WorldGenSettings")
+            .unwrap();
+        assert_eq!(settings.get_compound("dimensions"), Some(&dimensions));
+    }
+
+    #[test]
+    fn unsupported_data_versions_are_rejected_without_touching_the_world() {
+        for version in [
+            MAXIMUM_SUPPORTED_WORLD_DATA_VERSION + 1,
+            MINIMUM_SUPPORTED_WORLD_DATA_VERSION - 1,
+            0,
+        ] {
+            let temp_dir = TempDir::new().unwrap();
+            let mut root = converted_level_dat(Some(42));
+            let mut data = root.get_compound("Data").unwrap().clone();
+            data.put_int("DataVersion", version);
+            root.put_compound("Data", data);
+            write_level_dat(temp_dir.path(), root);
+            fs::create_dir_all(temp_dir.path().join("region")).unwrap();
+            fs::write(temp_dir.path().join("region/r.0.0.mca"), b"region bytes").unwrap();
+            let before = folder_snapshot(temp_dir.path());
+
+            let error = AnvilLevelInfo.read_world_info(temp_dir.path()).unwrap_err();
+
+            assert!(
+                matches!(error, WorldInfoError::UnsupportedDataVersion(v) if v == version),
+                "DataVersion {version}: {error:?}"
+            );
+            assert_eq!(
+                before,
+                folder_snapshot(temp_dir.path()),
+                "read modified the world"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_level_dat_is_an_error_not_a_new_world() {
+        let temp_dir = TempDir::new().unwrap();
+        let valid = {
+            write_level_dat(temp_dir.path(), converted_level_dat(Some(42)));
+            fs::read(temp_dir.path().join(LEVEL_DAT_FILE_NAME)).unwrap()
+        };
+        let cases: [(&str, Vec<u8>); 4] = [
+            ("empty", Vec::new()),
+            ("not gzip", b"definitely not nbt".to_vec()),
+            ("truncated", valid[..valid.len() / 2].to_vec()),
+            ("garbled", valid.iter().map(|b| b ^ 0x5a).collect()),
+        ];
+        for (name, bytes) in cases {
+            fs::write(temp_dir.path().join(LEVEL_DAT_FILE_NAME), &bytes).unwrap();
+            let error = AnvilLevelInfo.read_world_info(temp_dir.path()).unwrap_err();
+            assert!(
+                !matches!(error, WorldInfoError::InfoNotFound),
+                "{name}: a damaged level.dat must not look like a missing one"
+            );
+            assert_eq!(
+                fs::read(temp_dir.path().join(LEVEL_DAT_FILE_NAME)).unwrap(),
+                bytes,
+                "{name}: level.dat was modified"
+            );
+        }
     }
 
     #[test]

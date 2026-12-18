@@ -25,6 +25,17 @@ pub enum ChunkConversionError {
     Write(#[from] ChunkWritingError),
     #[error("I/O error during conversion: {0}")]
     Io(#[from] std::io::Error),
+    #[error(
+        "{} holds {found} region files but the configured chunk format is {configured}. Nothing \
+         was changed. Set `type = \"{found}\"` under [world.chunk] to keep using them, or start \
+         the server once with `--convert-world {configured}` to convert them",
+        folder.display()
+    )]
+    FormatMismatch {
+        folder: PathBuf,
+        found: &'static str,
+        configured: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,6 +308,40 @@ pub fn convert_region(
 
 /// Converts all region files in `folder` (such as a dimension's `region/` or `entities/` folder)
 /// that are in another format into `target`.
+/// Fails if `folder` holds region files of a format other than `target`.
+///
+/// Nothing is touched. Opening a world must never silently rewrite (and delete) its chunk files because the configured
+/// format changed, for instance when the default changed under a world that never set one.
+/// Conversion stays available as the explicit `--convert-world` command.
+///
+/// # Errors
+/// [`ChunkConversionError::FormatMismatch`] for the first foreign region file, or an I/O error
+/// other than a missing folder.
+pub fn ensure_folder_format(
+    folder: &Path,
+    target: &ChunkConfig,
+) -> Result<(), ChunkConversionError> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(ChunkConversionError::Io(err)),
+    };
+    let target_format = RegionFormat::from_config(target);
+    for entry in entries {
+        let file_name = entry?.file_name();
+        if let Some((_, format)) = file_name.to_str().and_then(parse_region_file_name)
+            && format != target_format
+        {
+            return Err(ChunkConversionError::FormatMismatch {
+                folder: folder.to_path_buf(),
+                found: format.name(),
+                configured: target_format.name(),
+            });
+        }
+    }
+    Ok(())
+}
+
 pub fn convert_folder(
     folder: &Path,
     target: &ChunkConfig,
@@ -588,6 +633,47 @@ mod tests {
         let mut reader = pumpkin_nbt::deserializer::NbtReadHelperJava::new(&mut cursor);
         let root = pumpkin_nbt::Nbt::read(&mut reader).unwrap().root_tag;
         assert_eq!(root.get("carving_mask"), Some(&carving_mask));
+    }
+
+    #[test]
+    fn opening_a_pump_world_with_the_anvil_default_changes_nothing() {
+        let dir = TempDir::new().unwrap();
+        let region_dir = dir.path().join("region");
+        std::fs::create_dir_all(&region_dir).unwrap();
+        let pump_file = region_dir.join(PumpFile::file_name(Vector2::new(0, 0)));
+        std::fs::write(&pump_file, b"pump region bytes").unwrap();
+        std::fs::write(region_dir.join("unrelated.txt"), b"ignored").unwrap();
+
+        let err = ensure_folder_format(&region_dir, &ChunkConfig::default()).unwrap_err();
+
+        assert!(matches!(
+            err,
+            ChunkConversionError::FormatMismatch {
+                found: "pump",
+                configured: "anvil",
+                ..
+            }
+        ));
+        let message = err.to_string();
+        assert!(message.contains("type = \"pump\"") && message.contains("--convert-world anvil"));
+        assert_eq!(std::fs::read(&pump_file).unwrap(), b"pump region bytes");
+        // The same files are fine once the config names their format.
+        ensure_folder_format(&region_dir, &ChunkConfig::Pump).unwrap();
+    }
+
+    #[test]
+    fn format_guard_accepts_empty_and_missing_folders() {
+        let dir = TempDir::new().unwrap();
+        ensure_folder_format(&dir.path().join("absent"), &ChunkConfig::default()).unwrap();
+        let region_dir = dir.path().join("region");
+        std::fs::create_dir_all(&region_dir).unwrap();
+        ensure_folder_format(&region_dir, &ChunkConfig::default()).unwrap();
+        std::fs::write(
+            region_dir.join(AnvilRegion::file_name(Vector2::new(3, -1))),
+            b"x",
+        )
+        .unwrap();
+        ensure_folder_format(&region_dir, &ChunkConfig::default()).unwrap();
     }
 
     #[test]
