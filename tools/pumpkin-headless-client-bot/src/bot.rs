@@ -8,8 +8,11 @@ use pumpkin_protocol::{
     codec::var_int::VarInt,
     java::{
         client::{
-            config::{CFinishConfig, CKnownPacks},
-            login::CLoginSuccess,
+            config::{
+                CConfigServerLinks, CFeatureFlags, CFinishConfig, CKnownPacks, CPluginMessage,
+                CRegistryData, CUpdateTags,
+            },
+            login::{CLoginSuccess, CSetCompression},
             play::{CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
@@ -18,11 +21,11 @@ use pumpkin_protocol::{
             config::{SAcknowledgeFinishConfig, SClientInformationConfig, SKnownPacks},
             handshake::SHandShake,
             login::{SLoginAcknowledged, SLoginStart},
-            play::{SConfirmTeleport, SPlayerLoaded, SPlayerPosition},
+            play::{SConfirmTeleport, SPlayerPosition},
         },
     },
     packet::MultiVersionJavaPacket,
-    ser::NetworkWriteExt,
+    ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
 use pumpkin_util::math::vector3::Vector3;
 use tokio::{
@@ -103,9 +106,18 @@ impl HeadlessBot {
         .await?;
 
         let login_success_id = CLoginSuccess::to_id(CURRENT_MC_VERSION);
+        let compression_id = CSetCompression::to_id(CURRENT_MC_VERSION);
         loop {
             let pkt = bot.next_packet().await?;
-            if pkt.id == login_success_id {
+            if pkt.id == compression_id {
+                let mut payload = &pkt.payload[..];
+                let compression = CSetCompression::read(&mut payload, &CURRENT_MC_VERSION)
+                    .map_err(|err| format!("Failed to read compression threshold: {err}"))?;
+                let threshold = usize::try_from(compression.threshold.0)
+                    .map_err(|_| "Server sent a negative compression threshold".to_string())?;
+                bot.reader.set_compression(threshold);
+                bot.writer.set_compression((threshold, 4));
+            } else if pkt.id == login_success_id {
                 break;
             }
         }
@@ -127,14 +139,53 @@ impl HeadlessBot {
 
         let known_packs_id = CKnownPacks::to_id(CURRENT_MC_VERSION);
         let finish_config_id = CFinishConfig::to_id(CURRENT_MC_VERSION);
+        let config_plugin_message_id = CPluginMessage::to_id(CURRENT_MC_VERSION);
+        let config_server_links_id = CConfigServerLinks::to_id(CURRENT_MC_VERSION);
+        let config_feature_flags_id = CFeatureFlags::to_id(CURRENT_MC_VERSION);
+        let registry_data_id = CRegistryData::to_id(CURRENT_MC_VERSION);
+        let update_tags_id = CUpdateTags::to_id(CURRENT_MC_VERSION);
+        let mut config_packet_ids = Vec::new();
+        let mut registry_count = 0usize;
+        let mut registry_entries = 0usize;
         loop {
             let pkt = bot.next_packet().await?;
+            config_packet_ids.push(pkt.id);
             if pkt.id == known_packs_id {
                 bot.send_packet(&SKnownPacks {
                     known_packs: Vec::new(),
                 })
                 .await?;
+            } else if pkt.id == registry_data_id {
+                let mut payload = &pkt.payload[..];
+                let _registry_id = payload
+                    .get_str_borrowed()
+                    .map_err(|err| format!("Failed to read registry id: {err}"))?;
+                let entries = payload
+                    .get_var_int()
+                    .map_err(|err| format!("Failed to read registry entry count: {err}"))?;
+                let entries = usize::try_from(entries.0)
+                    .map_err(|_| "Server sent a negative registry entry count".to_string())?;
+                registry_count += 1;
+                registry_entries += entries;
             } else if pkt.id == finish_config_id {
+                let mut expected_config_packet_ids = vec![
+                    config_plugin_message_id,
+                    config_server_links_id,
+                    config_feature_flags_id,
+                    known_packs_id,
+                ];
+                expected_config_packet_ids.extend(std::iter::repeat_n(registry_data_id, 11));
+                expected_config_packet_ids.extend([update_tags_id, finish_config_id]);
+                if config_packet_ids != expected_config_packet_ids {
+                    return Err(format!(
+                        "Unexpected configuration packet order: {config_packet_ids:?}"
+                    ));
+                }
+                if registry_entries != 313 || registry_count != 11 {
+                    return Err(format!(
+                        "Expected 11 registries / 313 entries, got {registry_count} / {registry_entries}"
+                    ));
+                }
                 bot.send_packet(&SAcknowledgeFinishConfig).await?;
                 break;
             }
@@ -165,7 +216,6 @@ impl HeadlessBot {
                     pitch: pos_pkt.pitch,
                 })
                 .await?;
-                bot.send_packet(&SPlayerLoaded).await?;
                 saw_initial_pos = true;
             }
         }
