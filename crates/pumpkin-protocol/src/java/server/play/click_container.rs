@@ -1,15 +1,15 @@
 use crate::VarInt;
-use crate::codec::item_stack_seralizer::OptionalItemStackHash;
+use crate::codec::item_stack_seralizer::{ItemStackSerializer, OptionalItemStackHash};
 use crate::{
     ServerPacket,
     ser::{NetworkReadExt, ReadingError},
 };
+use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::packet::serverbound::play::CONTAINER_CLICK;
 use pumpkin_macros::java_packet;
 use pumpkin_util::version::JavaMinecraftVersion;
 use std::io::Read;
 
-#[derive(Debug)]
 #[java_packet(CONTAINER_CLICK)]
 pub struct SClickSlot {
     pub sync_id: VarInt,
@@ -18,8 +18,42 @@ pub struct SClickSlot {
     pub button: i8,
     pub mode: SlotActionType,
     pub length_of_array: VarInt,
-    pub array_of_changed_slots: Vec<(i16, OptionalItemStackHash)>,
-    pub carried_item: OptionalItemStackHash,
+    pub array_of_changed_slots: Vec<(i16, ItemStackOrHash)>,
+    pub carried_item: ItemStackOrHash,
+}
+
+#[derive(Clone)]
+pub enum ItemStackOrHash {
+    Stack(ItemStack),
+    Hash(OptionalItemStackHash),
+}
+
+impl ItemStackOrHash {
+    fn read(
+        read: &mut impl NetworkReadExt,
+        version: &JavaMinecraftVersion,
+    ) -> Result<Self, ReadingError> {
+        if *version >= JavaMinecraftVersion::V_1_21_5 {
+            Ok(Self::Hash(OptionalItemStackHash::read(read)?))
+        } else {
+            Ok(Self::Stack(
+                ItemStackSerializer::read_with_version(read, version)?.to_stack(),
+            ))
+        }
+    }
+
+    fn write(
+        &self,
+        write: &mut impl crate::ser::NetworkWriteExt,
+        version: &JavaMinecraftVersion,
+    ) -> Result<(), crate::ser::WritingError> {
+        match self {
+            Self::Stack(stack) => {
+                ItemStackSerializer::from(stack.clone()).write_with_version(write, version)
+            }
+            Self::Hash(hash) => hash.write(write),
+        }
+    }
 }
 
 impl SClickSlot {
@@ -56,11 +90,11 @@ impl<'a> ServerPacket<'a> for SClickSlot {
         for _ in 0..length_of_array.0 {
             array_of_changed_slots.push((
                 bytebuf.get_i16_be()?,
-                OptionalItemStackHash::read(&mut bytebuf)?,
+                ItemStackOrHash::read(&mut bytebuf, version)?,
             ));
         }
 
-        let carried_item = OptionalItemStackHash::read(&mut bytebuf)?;
+        let carried_item = ItemStackOrHash::read(&mut bytebuf, version)?;
 
         Ok(Self {
             sync_id,
@@ -94,9 +128,9 @@ impl crate::ClientPacket for SClickSlot {
         write.write_var_int(&VarInt(self.array_of_changed_slots.len() as i32))?;
         for (slot, item) in &self.array_of_changed_slots {
             write.write_i16_be(*slot)?;
-            item.write(&mut write)?;
+            item.write(&mut write, version)?;
         }
-        self.carried_item.write(&mut write)?;
+        self.carried_item.write(&mut write, version)?;
         Ok(())
     }
 }
@@ -163,5 +197,84 @@ impl TryFrom<i32> for SlotActionType {
             6 => Ok(Self::PickupAll),
             _ => Err(InvalidSlotActionType),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ClientPacket;
+    use crate::packet::MultiVersionJavaPacket;
+    use pumpkin_data::data_component::DataComponent;
+    use pumpkin_data::data_component_impl::{DamageImpl, DataComponentImpl};
+    use pumpkin_data::item::Item;
+    use pumpkin_util::version::JavaMinecraftVersion;
+
+    const V: JavaMinecraftVersion = JavaMinecraftVersion::V_1_21;
+
+    fn vanilla_click_fixture() -> Vec<u8> {
+        let hex =
+            include_str!("../../../../tests/fixtures/mc-1.21.1/container_click_changed_stack.hex")
+                .trim();
+        (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn container_click_767_uses_full_changed_stacks() {
+        let fixture = vanilla_click_fixture();
+        assert_eq!(i32::from(fixture[0]), SClickSlot::to_id(V));
+        let mut body = &fixture[1..];
+        let packet = SClickSlot::read(&mut body, &V).unwrap();
+        assert!(body.is_empty());
+
+        assert_eq!(packet.sync_id.0, 1);
+        assert_eq!(packet.revision.0, 2);
+        assert_eq!(packet.array_of_changed_slots.len(), 1);
+        assert!(matches!(
+            &packet.array_of_changed_slots[0].1,
+            ItemStackOrHash::Stack(stack)
+                if stack.item.id == Item::STONE.id && stack.item_count == 2
+        ));
+        assert!(
+            matches!(packet.carried_item, ItemStackOrHash::Stack(ref stack) if stack.is_empty())
+        );
+
+        let mut encoded = vec![SClickSlot::to_id(V) as u8];
+        packet.write_packet_data(&mut encoded, &V).unwrap();
+        assert_eq!(encoded, fixture);
+    }
+
+    #[test]
+    fn container_click_767_preserves_stack_components() {
+        let stack = ItemStack::new_with_component(
+            1,
+            &Item::DIAMOND_SWORD,
+            vec![(
+                DataComponent::Damage,
+                Some(DamageImpl { damage: 5 }.to_dyn()),
+            )],
+        );
+        let packet = SClickSlot {
+            sync_id: VarInt(1),
+            revision: VarInt(2),
+            slot: 0,
+            button: SClickSlot::BUTTON_LEFT,
+            mode: SlotActionType::Pickup,
+            length_of_array: VarInt(1),
+            array_of_changed_slots: vec![(0, ItemStackOrHash::Stack(stack.clone()))],
+            carried_item: ItemStackOrHash::Stack(ItemStack::EMPTY.clone()),
+        };
+        let mut bytes = Vec::new();
+        packet.write_packet_data(&mut bytes, &V).unwrap();
+
+        let mut bytes = bytes.as_slice();
+        let decoded = SClickSlot::read(&mut bytes, &V).unwrap();
+        assert!(matches!(
+            &decoded.array_of_changed_slots[0].1,
+            ItemStackOrHash::Stack(actual) if actual.are_equal(&stack)
+        ));
     }
 }

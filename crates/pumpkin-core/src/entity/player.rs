@@ -345,7 +345,7 @@ use pumpkin_protocol::java::client::play::{
     PlayerSpawnData, PreviousMessage, Statistic,
 };
 use pumpkin_protocol::java::server::play::{
-    SClickSlot, SContainerButtonClick, SRenameItem, SlotActionType,
+    ItemStackOrHash, SClickSlot, SContainerButtonClick, SRenameItem, SlotActionType,
 };
 use pumpkin_util::identifier::Identifier;
 use pumpkin_util::math::{
@@ -8308,10 +8308,20 @@ impl Player {
         );
 
         for (key, value) in packet.array_of_changed_slots {
-            screen_handler.set_received_hash(key as usize, value);
+            match value {
+                ItemStackOrHash::Stack(stack) => {
+                    screen_handler.set_received_stack(key as usize, stack);
+                }
+                ItemStackOrHash::Hash(hash) => {
+                    screen_handler.set_received_hash(key as usize, hash);
+                }
+            }
         }
 
-        screen_handler.set_received_cursor_hash(packet.carried_item);
+        match packet.carried_item {
+            ItemStackOrHash::Stack(stack) => screen_handler.set_received_cursor_stack(stack),
+            ItemStackOrHash::Hash(hash) => screen_handler.set_received_cursor_hash(hash),
+        }
         screen_handler.enable_sync();
 
         if not_in_sync {
